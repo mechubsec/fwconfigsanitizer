@@ -18,6 +18,53 @@ A portable, browser-based tool that sanitizes firewall configurations by replaci
 
 ![What gets sanitized — the category cards and the risk disclaimer](docs/assets/app-categories.png)
 
+## How to redact IPs, passwords, and hostnames from a Junos or PAN-OS config offline
+
+Download one HTML file, open it in a browser, paste the config and click
+**Sanitize**. Nothing is uploaded: the page's own security policy blocks all
+network connections, and a `.mapping.json` file lets you restore the original
+values later.
+
+1. Download `index.html` and open it in a browser. It needs no server, install or
+   network access.
+2. Accept the risk disclaimer, then paste or drop the config. The vendor is
+   detected automatically; see [Supported Vendors](#supported-vendors).
+3. Click **Sanitize**. Every category except interface names is on by default; the options are in
+   [Usage](#usage).
+4. Read the validation warnings, then download the sanitized config and the
+   mapping file.
+5. To get the original values back, use the **Restore** tab; see
+   [Restoring a Config](#restoring-a-config).
+
+What it replaces (full table: [What Gets Sanitized](#what-gets-sanitized)):
+
+- IPv4 and IPv6 addresses, device and server hostnames, and domain names.
+- Password hashes (including `$1$`, `$5$`, `$6$`), Junos `$9$` secrets, PAN-OS
+  `phash` values and private-key XML, and FortiGate `ENC` values.
+- Pre-shared and API keys, SNMP communities, certificates, usernames and
+  descriptions.
+
+Vendors: Juniper SRX (Junos), PAN-OS / Panorama, FortiGate, Cisco ASA / FTD, and
+Check Point Gaia R80.x / R81.x.
+
+Limits:
+
+- **Keep the mapping file private.** It holds the original secrets; see
+  [Mapping File](#mapping-file).
+- Redaction is best effort and pattern-based. Review the sanitized output before
+  sharing it; the validation warnings flag some misses but not all.
+- The built-in `admin` username is kept, and interface names are only replaced if
+  you enable that option.
+- The no-network guarantee comes from the page's Content-Security-Policy
+  (`default-src 'none'`, `connect-src 'none'`), which the browser enforces. See
+  [CONTRIBUTING.md](CONTRIBUTING.md#the-invariant-this-tool-exists-to-guarantee).
+
+**Or use Netconan.** [Netconan](https://github.com/intentionet/netconan) is a Python
+command-line tool that reads files, directories or stdin, so it suits CI pipelines.
+It anonymizes passwords, SNMP communities and IPs, and can reverse the IPs with the
+same salt. Its docs do not list hostnames as a category; you supply sensitive words
+yourself.
+
 ## Usage
 
 1. Download `index.html`
@@ -123,5 +170,5 @@ Licensed under [MIT](LICENSE).
     <img src="docs/assets/mechub-mark-light.svg" width="28" alt="">
   </picture><br>
   <sub><code>a mechub project</code> · deterministic decides · the model explains · a human approves<br>
-  <a href="https://github.com/fastrevmd-lab">github.com/fastrevmd-lab</a></sub>
+  <a href="https://github.com/mechubsec">github.com/mechubsec</a></sub>
 </p>
