@@ -163,6 +163,8 @@ This repository is an independent, community-driven project. It is not affiliate
 
 Licensed under [MIT](LICENSE).
 
+The embedded [Geist](https://github.com/vercel/geist-font) fonts are licensed under the SIL Open Font License 1.1. The full notice is in the stylesheet at the top of `index.html`.
+
 ---
 
 <p align="center">
