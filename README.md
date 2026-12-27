@@ -1,14 +1,15 @@
+<p align="center"><img src="docs/assets/mechub-mark.svg" width="64" alt="mechub mark"></p>
+
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/mechub-mark.svg">
-    <img src="docs/assets/mechub-mark-light.svg" width="72" alt="mechub mark">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/core-axiom.svg">
+    <img src="docs/assets/core-axiom-light.svg" width="604" alt="Core axiom: Deterministic decides. The model explains. A human approves.">
   </picture>
 </p>
 
 <h1 align="center">fwconfigsanitizer</h1>
 
-<p align="center"><strong>Firewall config sanitizer — browser-based, 100% client-side</strong><br>
-<em>a mechub project — sovereign network-security automation</em></p>
+<p align="center">a mechub project — firewall config sanitizer, browser-based and 100% client-side</p>
 
 A portable, browser-based tool that sanitizes firewall configurations by replacing sensitive and identifiable information with safe placeholders. Runs 100% client-side — no data leaves your machine.
 
@@ -165,10 +166,7 @@ Licensed under [MIT](LICENSE).
 ---
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/mechub-mark.svg">
-    <img src="docs/assets/mechub-mark-light.svg" width="28" alt="">
-  </picture><br>
-  <sub><code>a mechub project</code> · deterministic decides · the model explains · a human approves<br>
+  <img src="docs/assets/mechub-mark.svg" width="28" alt=""><br>
+  <sub><code>a mechub project</code><br>
   <a href="https://github.com/mechubsec">github.com/mechubsec</a></sub>
 </p>
