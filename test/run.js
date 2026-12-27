@@ -21,32 +21,27 @@ const { loadEngine, INDEX_HTML_PATH } = require('./extract-engine');
 const { cases } = require('./cases');
 const { makeCrossCuttingCases, DEFAULT_SALT } = require('./cross-cutting');
 
-// The page's CSP pins script-src to a hash of the single inline <script>
-// block (see index.html's <head> comment). If that block's text changes
-// without the hash being recomputed, the browser will silently refuse to run
-// the app at all under its own CSP - fail loudly here instead.
-function checkCspScriptHash() {
+// The page's CSP pins script-src to one hash per inline <script> block (see
+// index.html's <head> comment). If a block's text changes without its hash
+// being recomputed, the browser will silently refuse to run it under the
+// page's own CSP - fail loudly here instead.
+function checkCspScriptHashes() {
   const html = fs.readFileSync(INDEX_HTML_PATH, 'utf8');
-  const tag = '<' + 'script>';
-  const start = html.lastIndexOf(tag) + tag.length;
-  const end = html.lastIndexOf('</' + 'script>');
-  if (start <= tag.length - 1 || end === -1 || end <= start) {
-    throw new Error('Could not locate the inline <script> block to verify its CSP hash.');
+  const actualHashes = [...html.matchAll(/^<script>([^]*?)^<\/script>/gm)]
+    .map((block) => `'sha256-${require('node:crypto').createHash('sha256').update(block[1], 'utf8').digest('base64')}'`)
+    .join(' ');
+  if (!actualHashes) {
+    throw new Error('Could not locate the inline <script> blocks to verify their CSP hashes.');
   }
-  const scriptContent = html.slice(start, end);
-  const actualHash = 'sha256-' + require('node:crypto').createHash('sha256').update(scriptContent, 'utf8').digest('base64');
 
   const cspMatch = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/);
   if (!cspMatch) {
     throw new Error('No Content-Security-Policy meta tag found in index.html.');
   }
-  const hashMatch = cspMatch[1].match(/script-src '(sha256-[^']+)'/);
-  if (!hashMatch) {
-    throw new Error('CSP meta tag has no script-src sha256 hash.');
-  }
-  if (hashMatch[1] !== actualHash) {
+  const scriptSrc = cspMatch[1].match(/script-src ([^;]+)/)?.[1];
+  if (scriptSrc !== actualHashes) {
     throw new Error(
-      `CSP script-src hash is stale: meta tag has ${hashMatch[1]}, actual inline script hashes to ${actualHash}. ` +
+      `CSP script-src is stale: meta tag has ${scriptSrc}, actual inline scripts hash to ${actualHashes}. ` +
       'Recompute per the instructions in index.html\'s <head> comment.'
     );
   }
@@ -109,7 +104,7 @@ async function main() {
   const jsonOut = jsonOutIdx !== -1 ? args[jsonOutIdx + 1] : null;
   const mdOut = mdOutIdx !== -1 ? args[mdOutIdx + 1] : null;
 
-  checkCspScriptHash();
+  checkCspScriptHashes();
 
   const { engine, startLineNo, endLineNo } = loadEngine();
 

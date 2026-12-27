@@ -124,7 +124,7 @@ CIDR prefix lengths (e.g. `/24`, `/32`) are preserved alongside their replaced I
 - **Validation warnings** — post-sanitize scan flags potential missed items (IPs, emails, FQDNs, URLs, password hashes, IPv6)
 - **Copy mapping as CSV** — export the mapping table in spreadsheet-friendly format
 - **Config size indicator** — shows line/size count, warns if config appears incomplete
-- **Light/dark mode** — toggle in the upper right, preference persisted
+- **Light/dark mode** — follows your system until you use the toggle in the upper right, then remembers your choice
 - **Mobile responsive** — works on tablets and phones
 - **Restore** — upload a sanitized config + mapping file to reconstruct the original
 

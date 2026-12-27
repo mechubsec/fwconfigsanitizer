@@ -7,22 +7,30 @@
   CSP: default-src 'none' denies everything (including network egress) by
   default; connect-src 'none' is listed explicitly so fetch/XHR/WebSocket
   stay blocked even if a future edit adds another directive that would
-  otherwise widen the default-src fallback. script-src is a hash of the
-  single inline <script> block below (no 'unsafe-inline'/'unsafe-eval'),
+  otherwise widen the default-src fallback. script-src holds one hash per
+  inline <script> block, in page order (no 'unsafe-inline'/'unsafe-eval'),
   so any injected script (e.g. via an XSS in a rendered config value) can't
   execute. style-src needs 'unsafe-inline' because the UI renders many
   inline style="" attributes dynamically; that's a narrower risk than
-  script injection and doesn't enable network egress. If the inline
-  script block's contents change, recompute the hash with (lastIndexOf, not
-  indexOf: this comment's own text contains that opening/closing tag as a
-  literal substring, ahead of the real one):
-    node -e "const fs=require('fs');const h=fs.readFileSync('index.html','utf8');const tag='<'+'script>';const s=h.lastIndexOf(tag)+tag.length;const e=h.lastIndexOf('</'+'script>');console.log('sha256-'+require('crypto').createHash('sha256').update(h.slice(s,e)).digest('base64'))"
+  script injection and doesn't enable network egress. If an inline
+  script block's contents change, recompute the hashes with:
+    node -e "const h=require('fs').readFileSync('index.html','utf8');for(const m of h.matchAll(/^<script>([^]*?)^<\/script>/gm))console.log('sha256-'+require('crypto').createHash('sha256').update(m[1]).digest('base64'))"
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-PGumhXwlgdEwu0WNHb6l8WRWWtNdzst9RB2NcgOdMuw='; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-QDj6Rk9j5U+U9Nl5NE8JonMAkhoSnZ2I1iRZrShKoPc=' 'sha256-TvOs2Js5QoYv3AegTJDr5QVq/FGqiQxefHGsPjQP3oo='; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'">
 <title>Firewall Config Sanitizer</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='82' fill='%23111110'/><path  fill='%23ff6429' d='M0 0H90L180 102 270 0H360L180 205Z M0 26L80 117V276H0Z M360 26L280 117V276H360Z' transform='translate(58 104) scale(1.1)'/></svg>">
+<script>
+// Set the theme before first paint: the saved choice, else the system preference.
+(() => {
+  let savedTheme = null;
+  try { savedTheme = localStorage.getItem('theme'); } catch { /* storage blocked */ }
+  const isLight = savedTheme ? savedTheme === 'light' : matchMedia('(prefers-color-scheme: light)').matches;
+  document.documentElement.classList.toggle('light', isLight);
+})();
+</script>
 <style>
 :root {
+  color-scheme: dark;
   --bg: #111110;
   --surface: #1b1b19;
   --surface2: #282724;
@@ -43,6 +51,7 @@
 }
 
 html.light {
+  color-scheme: light;
   --bg: #f6f3eb;
   --surface: #fffefa;
   --surface2: #ebe7df;
@@ -924,6 +933,10 @@ html.light .warnings-panel {
   font-family: var(--mono);
   color: var(--text-muted);
 }
+.app-footer svg {
+  height: 12px;
+  vertical-align: -1px;
+}
 .feedback-link {
   font-size: 12px;
   color: var(--text-dim);
@@ -1093,7 +1106,7 @@ html.light .warnings-panel {
       <button class="tab" data-tab="batch">Batch</button>
       <button class="tab" data-tab="restore">Restore</button>
     </div>
-    <button class="theme-toggle" id="themeToggle" title="Toggle light/dark mode">&#9790;</button>
+    <button class="theme-toggle" id="themeToggle" title="Switch to light mode" aria-label="Switch to light mode">&#9790;</button>
   </div>
 </header>
 
@@ -1370,7 +1383,7 @@ html.light .warnings-panel {
   </div>
 </main>
 <footer class="app-footer">
-  a mechub project · runs 100% client-side — no data leaves your machine
+  a <svg viewBox="0 0 3761 722" role="img" aria-label="mechub"><path transform="scale(2.572464)" fill="#ff6429" d="M0 0H90L180 102 270 0H360L180 205Z M0 26L80 117V276H0Z M360 26L280 117V276H360Z"/><path fill="var(--text)" d="M975.6 442Q975.6 358.4 1009 294.8Q1042.4 231.2 1103.3 196.6Q1164.2 162 1244.6 162Q1323.8 162 1383.4 196.9Q1443 231.8 1475.2 297.5Q1507.4 363.2 1507.4 452V482.4H1130.8Q1133 544.2 1164.2 576.3Q1195.4 608.4 1248.6 608.4Q1287 608.4 1312.4 592.1Q1337.8 575.8 1348.8 542.8L1500 551.6Q1478.4 631.8 1410.8 676.9Q1343.2 722 1246.2 722Q1165 722 1103.7 687.4Q1042.4 652.8 1009 589.4Q975.6 526 975.6 442ZM1244.6 273.2Q1197 273.2 1166.8 304Q1136.6 334.8 1130.8 390.4H1354.2Q1351.2 333.2 1322.1 303.2Q1293 273.2 1244.6 273.2ZM1544.6 442Q1544.6 358.4 1578.5 294.8Q1612.4 231.2 1674 196.6Q1735.6 162 1817 162Q1888.2 162 1944.7 187.1Q2001.2 212.2 2036 259.7Q2070.8 307.2 2078.6 371.8L1924 379Q1916.8 330 1888.7 304Q1860.6 278 1817 278Q1760.8 278 1730 321Q1699.2 364 1699.2 442Q1699.2 520.6 1730 563.6Q1760.8 606.6 1817 606.6Q1861.2 606.6 1889.6 580Q1918 553.4 1924 499.8L2078.6 505.8Q2071.4 571.4 2036.9 620.3Q2002.4 669.2 1945.7 695.6Q1889 722 1817 722Q1735.6 722 1674 687.4Q1612.4 652.8 1578.5 589.2Q1544.6 525.6 1544.6 442ZM2127.6 0H2277.6V298.8L2258 299.2Q2268.4 231.6 2314 196.8Q2359.6 162 2425.6 162Q2513.2 162 2560.3 217.6Q2607.4 273.2 2607.4 365.4V710H2457.4V400.8Q2457.4 340.4 2438 310.7Q2418.6 281 2376.4 281Q2329 281 2303.3 312.9Q2277.6 344.8 2277.6 404.8V710H2127.6ZM2680.6 519.2V174H2830.6V483.6Q2830.6 545.6 2850 574.3Q2869.4 603 2910.2 603Q2956.4 603 2981.6 571.2Q3006.8 539.4 3006.8 476.8V174H3156.8V710H3020.4L3016.2 555.6L3034.6 559.6Q3023.4 640.2 2978.4 681.1Q2933.4 722 2857 722Q2774 722 2727.3 668.8Q2680.6 615.6 2680.6 519.2ZM3376.4 631.2 3373.4 710H3229.6V0H3379.6V250.4Q3401.8 210.8 3443.6 186.4Q3485.4 162 3538 162Q3605.2 162 3655.8 196.6Q3706.4 231.2 3733.8 294.6Q3761.2 358 3761.2 442Q3761.2 526 3733.8 589.4Q3706.4 652.8 3655.8 687.4Q3605.2 722 3538 722Q3482.4 722 3440.9 698.3Q3399.4 674.6 3376.4 631.2ZM3606.6 442Q3606.6 364.4 3577.1 320.9Q3547.6 277.4 3497.2 277.4Q3460.2 277.4 3433.6 296.7Q3407 316 3393.3 353Q3379.6 390 3379.6 442Q3379.6 493 3393.3 530Q3407 567 3433.4 586.8Q3459.8 606.6 3496.4 606.6Q3546.6 606.6 3576.6 562.9Q3606.6 519.2 3606.6 442Z"/></svg> project · runs 100% client-side — no data leaves your machine
 </footer>
 </div><!-- /appWrap -->
 
@@ -4557,15 +4570,24 @@ document.addEventListener('keydown', (e) => {
 
 // ---- Theme toggle ----
 const themeToggle = $('#themeToggle');
-const storedTheme = localStorage.getItem('theme');
-if (storedTheme === 'light') {
-  document.documentElement.classList.add('light');
-  themeToggle.innerHTML = '&#9788;';
+const systemLight = matchMedia('(prefers-color-scheme: light)');
+
+function applyTheme(isLight) {
+  document.documentElement.classList.toggle('light', isLight);
+  themeToggle.innerHTML = isLight ? '&#9788;' : '&#9790;';
+  themeToggle.title = isLight ? 'Switch to dark mode' : 'Switch to light mode';
+  themeToggle.setAttribute('aria-label', themeToggle.title);
 }
 
+applyTheme(document.documentElement.classList.contains('light'));
+
+systemLight.addEventListener('change', (e) => {
+  if (!localStorage.getItem('theme')) applyTheme(e.matches);
+});
+
 themeToggle.addEventListener('click', () => {
-  const isLight = document.documentElement.classList.toggle('light');
-  themeToggle.innerHTML = isLight ? '&#9788;' : '&#9790;';
+  const isLight = !document.documentElement.classList.contains('light');
+  applyTheme(isLight);
   localStorage.setItem('theme', isLight ? 'light' : 'dark');
 });
 
