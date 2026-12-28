@@ -461,6 +461,8 @@ textarea[readonly] {
 
 .output-header {
   display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
   align-items: center;
   justify-content: space-between;
 }
@@ -1127,7 +1129,7 @@ html.light .warnings-panel {
   .download-bar { flex-wrap: wrap; gap: 6px; }
   .download-bar .btn,
   .download-bar .btn-success,
-  .download-bar .btn-primary { flex: 1; min-width: 0; justify-content: center; font-size: 12px; padding: 8px 10px; }
+  .download-bar .btn-primary { flex: 1; min-width: max-content; justify-content: center; font-size: 12px; padding: 8px 10px; }
 
   .view-toggle { margin-right: 0; }
   .view-toggle .view-btn { flex: 1; justify-content: center; }
