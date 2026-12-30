@@ -447,10 +447,15 @@ textarea[readonly] {
 }
 
 .stat .dot {
+  flex-shrink: 0;
   width: 8px;
   height: 8px;
   border-radius: 50%;
 }
+
+/* The auto-salt and file names can be one long word; break them, not the page. */
+.stat .count,
+#batchFileList strong { overflow-wrap: anywhere; }
 
 .output-section {
   display: flex;
