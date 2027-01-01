@@ -17,8 +17,8 @@ const INDEX_HTML_PATH = path.join(__dirname, '..', 'index.html');
 const ENGINE_START_MARKER = 'Firewall Config Sanitizer - Engine';
 const ENGINE_END_MARKER = 'UI Logic';
 
-function loadEngineSource() {
-  const html = fs.readFileSync(INDEX_HTML_PATH, 'utf8');
+function loadEngineSource(indexPath = INDEX_HTML_PATH) {
+  const html = fs.readFileSync(indexPath, 'utf8');
   const lines = html.split('\n');
 
   const startIdx = lines.findIndex((l) => l.includes(ENGINE_START_MARKER));
@@ -69,8 +69,8 @@ function loadEngineSource() {
  * top-level functions it declares (sanitizeConfig, validateSanitized,
  * detectVendor, anonymizeIP, fnv1a, restoreConfig, ...).
  */
-function loadEngine() {
-  const { source, startLineNo, endLineNo } = loadEngineSource();
+function loadEngine(indexPath = INDEX_HTML_PATH) {
+  const { source, startLineNo, endLineNo } = loadEngineSource(indexPath);
 
   // The engine now uses WebCrypto (crypto.getRandomValues / crypto.subtle)
   // for salting and TextEncoder for HMAC input; neither is a vm-context

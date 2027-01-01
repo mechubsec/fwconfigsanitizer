@@ -70,6 +70,8 @@ Every pull request goes through a security review and a code review, then an ind
 
 Run `npm test` (Node 20 or later, nothing to install). It runs the sanitizer engine from `index.html` against the synthetic fixtures in `test/`, and CI runs the same suite on every pull request.
 
+`npm test` also runs `test/diff.js`, which fails if the working engine leaves visible anything the baseline commit hid (it needs that commit in your clone). To compare on your own configs, run `node test/diff.js <file> …` and never commit them.
+
 The suite does not replace checking the UI in a browser:
 
 1. Open `index.html` in a browser.
