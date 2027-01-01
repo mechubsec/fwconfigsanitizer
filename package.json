@@ -6,6 +6,6 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node test/run.js && node test/diff.js"
+    "test": "node test/run.js && node test/walker.js && node test/diff.js"
   }
 }

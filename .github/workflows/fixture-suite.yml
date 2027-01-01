@@ -37,6 +37,9 @@ jobs:
       - name: Run fixture suite
         run: node test/run.js --json test/reports/report.json --md test/reports/report.md
 
+      - name: Test the tokenizer and walker
+        run: node test/walker.js
+
       - name: Compare redaction against the baseline engine
         run: node test/diff.js
 
