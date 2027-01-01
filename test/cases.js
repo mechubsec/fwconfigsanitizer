@@ -1383,6 +1383,32 @@ const cases = [
       ' key ascii-text "FAKE165 unterminated\n key hexadecimal "\n'),
     leakTokens: ['FAKE165', 'TAIL165'],
   },
+  {
+    id: 166, group: 'regression-older-leaks', expected: 'PASS', roundTrip: true,
+    description: 'FortiGate manual IPsec keys, quoted, unquoted and ENC',
+    input: fortios('config vpn ipsec manualkey-interface\n    edit "m1"\n' +
+      '        set auth-key "FAKE166A TAIL166A"\n        set enc-key "FAKE166B\\"TAIL166B"\n' +
+      '        set auth-key 5a71aaaa166\n        set enc-key 5a71bbbb166\n        set enc-key ENC FAKE166C==\n' +
+      '    next\nend\nconfig vpn ipsec manualkey\n    edit "m2"\n' +
+      '        set authkey 5a71cccc166\n        set enckey 5a71dddd166-5a71eeee166\n' +
+      '        set authkey "FAKE166D TAIL166D"\n        set enckey "FAKE166E TAIL166E"\n    next\nend\n'),
+    leakTokens: ['FAKE166', 'TAIL166', '5a71'],
+  },
+  {
+    id: 167, group: 'regression-older-leaks', expected: 'PASS', roundTrip: true,
+    description: 'FortiGate sibling secret fields; enable/disable toggles stay',
+    input: fortios([
+      'group-authentication-secret', 'authpasswd', 'auth-password-l1', 'auth-password-l2', 'area-password',
+      'domain-password', 'authentication-key', 'md5-key 1', 'key-string', 'passphrase', 'sae-password',
+      'secondary-secret', 'tertiary-secret', 'rsso-secret', 'secondary-key', 'tertiary-key', 'password2',
+      'password5', 'ddns-password', 'ddns-key', 'encryption-password', 'group-password', 'client-secret',
+      'secret-key', 'access-key', 'keytab', 'cak',
+    ].map((field, index) => `        set ${field} "FAKE167x${index} TAIL167x${index}"\n` +
+      `        set ${field} FAKE167y${index}\n        set ${field} ENC FAKE167z${index}==\n`).join('') +
+      '        set change-password enable\n        set remember-password disable\n'),
+    leakTokens: ['FAKE167', 'TAIL167'],
+    mustSurvive: ['set change-password enable', 'set remember-password disable', 'set md5-key 1 '],
+  },
 ];
 
 module.exports = { cases };
