@@ -17,7 +17,7 @@
   script block's contents change, recompute the hashes with:
     node -e "const h=require('fs').readFileSync('index.html','utf8');for(const m of h.matchAll(/^<script>([^]*?)^<\/script>/gm))console.log('sha256-'+require('crypto').createHash('sha256').update(m[1]).digest('base64'))"
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-QDj6Rk9j5U+U9Nl5NE8JonMAkhoSnZ2I1iRZrShKoPc=' 'sha256-CtyZnbPqMQ/Md/Vl3v7F/GeyWjBEFbl1oBmmrgvTsmw='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-QDj6Rk9j5U+U9Nl5NE8JonMAkhoSnZ2I1iRZrShKoPc=' 'sha256-EJqUsgPT8F24Yzgd+0QKjFcfZMC3kxL5AePxusEdPig='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>Firewall Config Sanitizer</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='82' fill='%23111110'/><path  fill='%23ff6429' d='M0 0H90L180 102 270 0H360L180 205Z M0 26L80 117V276H0Z M360 26L280 117V276H360Z' transform='translate(58 104) scale(1.1)'/></svg>">
 <script>
@@ -2460,6 +2460,22 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
       const placeholder = `REDACTED_KEY_${counter.key++}`;
       addReplacement('key', placeholder, value);
       return `${prefix}${placeholder}`;
+    }
+  );
+
+  // FortiGate: every other secret-named attribute (manual IPsec enc-key /
+  // authkey / enckey and their siblings). Matched by name shape so that an
+  // unlisted "...-key" or "...-secret" field is redacted too. One value per
+  // line only: Cisco "set session-key inbound ..." belongs to the rules above.
+  sanitized = sanitized.replace(
+    new RegExp(String.raw`^([ \t]*set[ \t]+(?:[\w-]*(?:password(?:-l[12]|[2-5])?|passwd|secret(?:-remote)?|passphrase|-pwd|-key)|authkey|enckey|keytab|key-string|cak)[ \t]+(?:\d+[ \t]+(?=\S))?(?:ENC[ \t]+(?=\S))?)(${QUOTED_LINE}|\S+)(?=[ \t]*\r?$)`, 'gim'),
+    (match, prefix, rawValue) => {
+      const quoted = rawValue.length >= 2 && rawValue.startsWith('"') && rawValue.endsWith('"');
+      const value = quoted ? rawValue.slice(1, -1) : rawValue;
+      if (!value || /^(?:REDACTED_|(?:ENC|enable|disable)$)/.test(value)) return match;
+      const placeholder = `REDACTED_KEY_${counter.key++}`;
+      addReplacement('key', placeholder, value);
+      return `${prefix}${quoted ? `"${placeholder}"` : placeholder}`;
     }
   );
 
