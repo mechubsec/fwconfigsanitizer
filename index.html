@@ -17,7 +17,7 @@
   script block's contents change, recompute the hashes with:
     node -e "const h=require('fs').readFileSync('index.html','utf8');for(const m of h.matchAll(/^<script>([^]*?)^<\/script>/gm))console.log('sha256-'+require('crypto').createHash('sha256').update(m[1]).digest('base64'))"
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-QDj6Rk9j5U+U9Nl5NE8JonMAkhoSnZ2I1iRZrShKoPc=' 'sha256-nzFWIXpc3lkWAjYqjJ5fc5HmHEfb0FfEbGK5CUOnwos='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-QDj6Rk9j5U+U9Nl5NE8JonMAkhoSnZ2I1iRZrShKoPc=' 'sha256-2QIRc/Ln2nI1bSbGYO4I7+5V3ZqIqv8sDyCxLLP8Vgc='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'">
 <title>Firewall Config Sanitizer</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='82' fill='%23111110'/><path  fill='%23ff6429' d='M0 0H90L180 102 270 0H360L180 205Z M0 26L80 117V276H0Z M360 26L280 117V276H360Z' transform='translate(58 104) scale(1.1)'/></svg>">
 <script>
@@ -2484,6 +2484,15 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
   // real master key untouched.
   redactTypedValue(/key\s+config-key\s+password-encrypt\s+/);
 
+  // "ntp server X key 4 prefer": 4 names an "ntp authentication-key", it is not
+  // the secret. Exempt only a number followed by known NTP options, so anything
+  // else after "key" is still redacted. Junos curly lines omit "ntp".
+  const NTP_KEY_REF = /^\s*(?:(?:set\s+)?(?:system\s+)?ntp\s+(?:server|peer)(?=\s)|server(?=\s+\S+\s[^\n]*;\s*$))(?:(?!\skey\s)[^\n])*\skey\s+\d+(?:\s+(?:prefer|iburst|burst|(?:source|version|minpoll|maxpoll|use-vrf|vrf|routing-instance)\s+[^\s;]+))*\s*;?\s*$/i;
+
+  // Likewise the ID and algorithm of "ntp authentication-key 4 md5 X", once the
+  // NTP rule above has redacted X.
+  const NTP_KEY_DEF = /^\s*ntp\s+authentication-key\s+\d+\s+[\w-]+\s+(?:\d\s+)?"?REDACTED_KEY_\d+/i;
+
   // Generic keyword -> next-value catch-all (vendor-independent). Runs last,
   // after every vendor-specific rule above, so it only catches syntax none
   // of them special-case: bare IOS "line vty 0 4" -> "password X", ASA
@@ -2501,7 +2510,11 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
   // aren't themselves secret material.
   sanitized = sanitized.replace(
     new RegExp(String.raw`(^|\s)((?:password|secret|key|key-string|server-key|pre-shared-key|psksecret|authentication-key|auth-key|api-key|passwd|[\w-]*pass-?phrase)\s+${TYPE_MARKER})("[^"]*"|\S+)`, 'gim'),
-    (match, lead, keywordPart, rawValue) => {
+    (match, lead, keywordPart, rawValue, offset, text) => {
+      const lineEnd = text.indexOf('\n', offset + lead.length);
+      const line = text.slice(text.lastIndexOf('\n', offset + lead.length - 1) + 1, lineEnd === -1 ? text.length : lineEnd);
+      if (/^key\s/i.test(keywordPart) && NTP_KEY_REF.test(line)) return match;
+      if (/^authentication-key\s/i.test(keywordPart) && NTP_KEY_DEF.test(line)) return match;
       const quoted = rawValue.length >= 2 && rawValue.startsWith('"') && rawValue.endsWith('"');
       const value = quoted ? rawValue.slice(1, -1) : rawValue;
       const GENERIC_KEYWORD_ENUMS = new Set([

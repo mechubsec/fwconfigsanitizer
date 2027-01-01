@@ -1057,6 +1057,33 @@ const cases = [
     leakTokens: ['FAKE137A', 'FAKE137B'],
     mustSurvive: ['secret REDACTED_KEY_'],
   },
+  {
+    id: 138, group: 'regression-typed-key', expected: 'PASS',
+    description: 'NTP server/peer key ID references and their options stay intact',
+    input: asa('ntp server 10.1.1.1 key 4 prefer\n' +
+      'ntp server 10.1.1.1 key 5\n' +
+      'ntp peer 10.1.1.2 key 7 source GigabitEthernet0/0 iburst\n' +
+      'ntp server vrf MGMT 10.1.1.1 prefer key 4\n' +
+      'ntp server 10.1.1.1 key 8 prefer use-vrf management\n' +
+      'set system ntp server 10.1.1.1 key 4 version 4 prefer\n' +
+      ' server 10.1.1.1 key 6 prefer;\n'),
+    leakTokens: ['REDACTED_KEY_'],
+    mustSurvive: ['key 4 prefer', 'key 5', 'key 7 source GigabitEthernet0/0 iburst', 'key 4', 'key 8 prefer use-vrf management', 'key 4 version 4 prefer', 'key 6 prefer;'],
+  },
+  {
+    id: 139, group: 'regression-typed-key', expected: 'PASS',
+    description: 'Real keys on and around NTP lines are still redacted',
+    input: asa('ntp server 10.1.1.1 key FAKE139A prefer\n' +
+      'ntp server 10.1.1.1 key 7 FAKE139B\n' +
+      'ntp server 10.1.1.1 key 6 FAKE139C prefer\n' +
+      'ntp server 10.1.1.1 key FAKE139D key 4\n' +
+      'ntp authentication-key 4 md5 FAKE139E\n' +
+      'ntp authentication-key 5 md5 7 FAKE139F\n' +
+      ' key 7 FAKE139G\n' +
+      ' server 10.1.1.1 key 6 FAKE139H\n'),
+    leakTokens: ['FAKE139A', 'FAKE139B', 'FAKE139C', 'FAKE139D', 'FAKE139E', 'FAKE139F', 'FAKE139G', 'FAKE139H'],
+    mustSurvive: ['ntp authentication-key 4 md5 REDACTED_KEY_', 'ntp authentication-key 5 md5 7 REDACTED_KEY_'],
+  },
 ];
 
 module.exports = { cases };
