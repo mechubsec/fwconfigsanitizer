@@ -62,7 +62,7 @@ id = "junos-type9-secret"
 [[rules.allowlists]]
 description = "synthetic $9$FAKE* fixtures in the sanitizer test suite and its generated reports (MEC-316)"
 condition = "AND"
-paths = ['''^test/cases\.js$''', '''^test/reports/''']
+paths = ['''^test/cases\.js$''', '''^test/corpus\.js$''', '''^test/reports/''']
 regexTarget = "match"
 regexes = ['''^\$9\$FAKE[A-Za-z0-9]*$''']
 
