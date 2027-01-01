@@ -17,7 +17,7 @@
   script block's contents change, recompute the hashes with:
     node -e "const h=require('fs').readFileSync('index.html','utf8');for(const m of h.matchAll(/^<script>([^]*?)^<\/script>/gm))console.log('sha256-'+require('crypto').createHash('sha256').update(m[1]).digest('base64'))"
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-QDj6Rk9j5U+U9Nl5NE8JonMAkhoSnZ2I1iRZrShKoPc=' 'sha256-K/TPfd56z9xJIZS6akzRvfsKgDBCpQXeX2bViuqArJ4='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-QDj6Rk9j5U+U9Nl5NE8JonMAkhoSnZ2I1iRZrShKoPc=' 'sha256-2QIRc/Ln2nI1bSbGYO4I7+5V3ZqIqv8sDyCxLLP8Vgc='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'">
 <title>Firewall Config Sanitizer</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='82' fill='%23111110'/><path  fill='%23ff6429' d='M0 0H90L180 102 270 0H360L180 205Z M0 26L80 117V276H0Z M360 26L280 117V276H360Z' transform='translate(58 104) scale(1.1)'/></svg>">
 <script>
@@ -2208,19 +2208,30 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
     }
   );
 
+  // Cisco encryption-type marker between a keyword and its secret ("key 6 X").
+  // It is syntax only when a value follows on the same line: alone, or before
+  // a trailing argument ("address X", Junos "secret X", "{"), the digit is
+  // the key (or key ID) itself.
+  const TYPE_MARKER = String.raw`(?:(?:ENC|[04-9])[ \t]+(?=(?!(?:address|hostname|secret|start-time|key-name|algorithm)[ \t]+(?!(?:address|hostname)[ \t])\S|encrypted(?!\S)|\{)\S))?`;
+  const redactTypedValue = (lead, kind = 'key') => {
+    sanitized = sanitized.replace(
+      new RegExp(`(${lead.source}${TYPE_MARKER})("[^"\\r\\n]*"|\\S+)`, 'gim'),
+      (match, prefix, rawValue) => {
+        const quoted = rawValue.length >= 2 && rawValue.startsWith('"') && rawValue.endsWith('"');
+        const value = quoted ? rawValue.slice(1, -1) : rawValue;
+        if (!value || value.startsWith('REDACTED_')) return match;
+        const placeholder = `REDACTED_${kind.toUpperCase()}_${counter[kind]++}`;
+        addReplacement(kind, placeholder, value);
+        return `${prefix}${quoted ? `"${placeholder}"` : placeholder}`;
+      }
+    );
+  };
+
   // ASA: enable password/secret, username ... secret, password 7
   // "enable password 7 X" carries a type-7 marker before the value -- without
   // the optional-prefix group, "7" itself gets captured and redacted as if it
   // were the value, leaving the real value X to leak in the clear.
-  sanitized = sanitized.replace(
-    /(\benable\s+password\s+)(?:(7)\s+)?(\S+)/gi,
-    (match, prefix, marker, value) => {
-      if (value.startsWith('REDACTED_')) return match;
-      const placeholder = `REDACTED_HASH_${counter.hash++}`;
-      addReplacement('hash', placeholder, value);
-      return `${prefix}${marker ? marker + ' ' : ''}${placeholder}`;
-    }
-  );
+  redactTypedValue(/\benable\s+password\s+/, 'hash');
   sanitized = sanitized.replace(
     /(\benable\s+secret\s+)(?:(\d+)\s+)?(\S+)/gi,
     (match, prefix, algo, value) => {
@@ -2244,7 +2255,7 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
     }
   );
   sanitized = sanitized.replace(
-    /(\bpassword\s+)(7)\s+(\S+)/gi,
+    /(\bpassword\s+)(7)[ \t]+(\S+)/gi,
     (match, prefix, marker, value) => {
       if (value.startsWith('REDACTED_')) return match;
       const placeholder = `REDACTED_KEY_${counter.key++}`;
@@ -2252,82 +2263,16 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
       return `${prefix}${marker} ${placeholder}`;
     }
   );
-  sanitized = sanitized.replace(
-    /(\bkey-string\s+)(?:(7)\s+)?(\S+)/gi,
-    (match, prefix, marker, value) => {
-      if (value.startsWith('REDACTED_')) return match;
-      const placeholder = `REDACTED_KEY_${counter.key++}`;
-      addReplacement('key', placeholder, value);
-      return `${prefix}${marker ? marker + ' ' : ''}${placeholder}`;
-    }
-  );
-  sanitized = sanitized.replace(
-    /(\btacacs-server\s+host\s+\S+\s+key\s+)(\S+)/gi,
-    (match, prefix, value) => {
-      if (value.startsWith('REDACTED_')) return match;
-      const placeholder = `REDACTED_KEY_${counter.key++}`;
-      addReplacement('key', placeholder, value);
-      return `${prefix}${placeholder}`;
-    }
-  );
-  // Same type-7/5/9/ENC prefix-marker issue as "enable password" above.
-  sanitized = sanitized.replace(
-    /(\bradius-server\s+key\s+)(?:(ENC|[0579])\s+)?(\S+)/gi,
-    (match, prefix, marker, value) => {
-      if (value.startsWith('REDACTED_')) return match;
-      const placeholder = `REDACTED_KEY_${counter.key++}`;
-      addReplacement('key', placeholder, value);
-      return `${prefix}${marker ? marker + ' ' : ''}${placeholder}`;
-    }
-  );
-  sanitized = sanitized.replace(
-    /(\bcrypto\s+isakmp\s+key\s+)(\S+)/gi,
-    (match, prefix, value) => {
-      if (value.startsWith('REDACTED_')) return match;
-      const placeholder = `REDACTED_KEY_${counter.key++}`;
-      addReplacement('key', placeholder, value);
-      return `${prefix}${placeholder}`;
-    }
-  );
+  redactTypedValue(/\bkey-string\s+/);
+  redactTypedValue(/\btacacs-server\s+host\s+\S+\s+key\s+/);
+  redactTypedValue(/\bradius-server\s+key\s+/);
+  redactTypedValue(/\bcrypto\s+isakmp\s+key\s+/);
   // ASA: ldap attribute-map ... ldap-login-password <value>
-  sanitized = sanitized.replace(
-    /(\bldap-login-password\s+)(\S+)/gi,
-    (match, prefix, value) => {
-      if (value.startsWith('REDACTED_')) return match;
-      const placeholder = `REDACTED_KEY_${counter.key++}`;
-      addReplacement('key', placeholder, value);
-      return `${prefix}${placeholder}`;
-    }
-  );
+  redactTypedValue(/\bldap-login-password\s+/);
   // ASA: aaa-server FOO (interface) host <ip>\n key <value>
-  sanitized = sanitized.replace(
-    /(aaa-server\s+\S+\s+\([^)]+\)\s+host\s+\S+\n\s*key\s+)(\S+)/gi,
-    (match, prefix, value) => {
-      if (value.startsWith('REDACTED_')) return match;
-      const placeholder = `REDACTED_KEY_${counter.key++}`;
-      addReplacement('key', placeholder, value);
-      return `${prefix}${placeholder}`;
-    }
-  );
-  // Same type-7/5/9/ENC prefix-marker issue as "enable password" above.
-  sanitized = sanitized.replace(
-    /(\bip\s+ospf\s+message-digest-key\s+\d+\s+md5\s+)(?:(ENC|[0579])\s+)?(\S+)/gi,
-    (match, prefix, marker, value) => {
-      if (value.startsWith('REDACTED_')) return match;
-      const placeholder = `REDACTED_KEY_${counter.key++}`;
-      addReplacement('key', placeholder, value);
-      return `${prefix}${marker ? marker + ' ' : ''}${placeholder}`;
-    }
-  );
-  sanitized = sanitized.replace(
-    /(\bip\s+ospf\s+authentication-key\s+)(\S+)/gi,
-    (match, prefix, value) => {
-      if (value.startsWith('REDACTED_')) return match;
-      const placeholder = `REDACTED_KEY_${counter.key++}`;
-      addReplacement('key', placeholder, value);
-      return `${prefix}${placeholder}`;
-    }
-  );
+  redactTypedValue(/aaa-server\s+\S+\s+\([^)]+\)\s+host\s+\S+\n\s*key\s+/);
+  redactTypedValue(/\bip\s+ospf\s+message-digest-key\s+\d+\s+md5\s+/);
+  redactTypedValue(/\bip\s+ospf\s+authentication-key\s+/);
   sanitized = sanitized.replace(
     /(\bneighbor\s+\S+\s+password\s+0\s+)(\S+)/gi,
     (match, prefix, value) => {
@@ -2337,15 +2282,7 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
       return `${prefix}${placeholder}`;
     }
   );
-  sanitized = sanitized.replace(
-    /(\bntp\s+authentication-key\s+\d+\s+md5\s+)(\S+)/gi,
-    (match, prefix, value) => {
-      if (value.startsWith('REDACTED_')) return match;
-      const placeholder = `REDACTED_KEY_${counter.key++}`;
-      addReplacement('key', placeholder, value);
-      return `${prefix}${placeholder}`;
-    }
-  );
+  redactTypedValue(/\bntp\s+authentication-key\s+\d+\s+(?:md5|sha1|sha2|hmac-[\w-]+|cmac-[\w-]+)\s+/);
   // Junos NTP: authentication-key N type md5 value "..."
   sanitized = sanitized.replace(
     /(ntp\s+authentication-key\s+\d+\s+type\s+\S+\s+value\s+)"([^"]+)"/gi,
@@ -2369,7 +2306,7 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
 
   // ASA encrypted passwords: password <hash> encrypted
   sanitized = sanitized.replace(
-    /(password\s+)(\S+)(\s+encrypted)/gi,
+    /(password\s+)(\S+)([ \t]+encrypted(?![\w-]))/gi,
     (match, prefix, value, suffix) => {
       if (value.startsWith('REDACTED_')) return match;
       const placeholder = `REDACTED_HASH_${counter.hash++}`;
@@ -2519,7 +2456,7 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
   // Qualifier words (type, local/remote, IOS keyring "address X key") are
   // syntax only when a value follows; alone, a word is the secret.
   sanitized = sanitized.replace(
-    /((?:ikev[12]\s+)?pre-shared-key\s+(?:(?:local|remote|hex|key|ascii-text|hexadecimal|plain-text-password-value|ENC|[05679]|(?:address|hostname)[ \t]+\S+(?:[ \t]+\S+)?[ \t]+key)[ \t]+(?=\S))*)("[^"\r\n]*"|\S+)/gi,
+    /((?:ikev[12]\s+)?pre-shared-key\s+(?:(?:local|remote|hex|key|ascii-text|hexadecimal|plain-text-password-value|ENC|[04-9]|(?:address|hostname)[ \t]+\S+(?:[ \t]+\S+)?[ \t]+key)[ \t]+(?=\S))*)("[^"\r\n]*"|\S+)/gi,
     (match, prefix, rawValue) => {
       const quoted = rawValue.length >= 2 && rawValue.startsWith('"') && rawValue.endsWith('"');
       const value = quoted ? rawValue.slice(1, -1) : rawValue;
@@ -2545,15 +2482,16 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
   // Must run before the generic catch-all below, which would otherwise
   // treat the literal word "config-key" as the secret value and leave the
   // real master key untouched.
-  sanitized = sanitized.replace(
-    /(key\s+config-key\s+password-encrypt\s+)(\S+)/gi,
-    (match, prefix, value) => {
-      if (value.startsWith('REDACTED_')) return match;
-      const placeholder = `REDACTED_KEY_${counter.key++}`;
-      addReplacement('key', placeholder, value);
-      return `${prefix}${placeholder}`;
-    }
-  );
+  redactTypedValue(/key\s+config-key\s+password-encrypt\s+/);
+
+  // "ntp server X key 4 prefer": 4 names an "ntp authentication-key", it is not
+  // the secret. Exempt only a number followed by known NTP options, so anything
+  // else after "key" is still redacted. Junos curly lines omit "ntp".
+  const NTP_KEY_REF = /^\s*(?:(?:set\s+)?(?:system\s+)?ntp\s+(?:server|peer)(?=\s)|server(?=\s+\S+\s[^\n]*;\s*$))(?:(?!\skey\s)[^\n])*\skey\s+\d+(?:\s+(?:prefer|iburst|burst|(?:source|version|minpoll|maxpoll|use-vrf|vrf|routing-instance)\s+[^\s;]+))*\s*;?\s*$/i;
+
+  // Likewise the ID and algorithm of "ntp authentication-key 4 md5 X", once the
+  // NTP rule above has redacted X.
+  const NTP_KEY_DEF = /^\s*ntp\s+authentication-key\s+\d+\s+[\w-]+\s+(?:\d\s+)?"?REDACTED_KEY_\d+/i;
 
   // Generic keyword -> next-value catch-all (vendor-independent). Runs last,
   // after every vendor-specific rule above, so it only catches syntax none
@@ -2571,8 +2509,12 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
   // aes") -- those verbs describe what the *next* argument means, they
   // aren't themselves secret material.
   sanitized = sanitized.replace(
-    /(^|\s)((?:password|secret|key|key-string|pre-shared-key|psksecret|authentication-key|auth-key|api-key|passwd|[\w-]*pass-?phrase)\s+(?:(?:ENC|[05679])\s+)?)("[^"]*"|\S+)/gim,
-    (match, lead, keywordPart, rawValue) => {
+    new RegExp(String.raw`(^|\s)((?:password|secret|key|key-string|server-key|pre-shared-key|psksecret|authentication-key|auth-key|api-key|passwd|[\w-]*pass-?phrase)\s+${TYPE_MARKER})("[^"]*"|\S+)`, 'gim'),
+    (match, lead, keywordPart, rawValue, offset, text) => {
+      const lineEnd = text.indexOf('\n', offset + lead.length);
+      const line = text.slice(text.lastIndexOf('\n', offset + lead.length - 1) + 1, lineEnd === -1 ? text.length : lineEnd);
+      if (/^key\s/i.test(keywordPart) && NTP_KEY_REF.test(line)) return match;
+      if (/^authentication-key\s/i.test(keywordPart) && NTP_KEY_DEF.test(line)) return match;
       const quoted = rawValue.length >= 2 && rawValue.startsWith('"') && rawValue.endsWith('"');
       const value = quoted ? rawValue.slice(1, -1) : rawValue;
       const GENERIC_KEYWORD_ENUMS = new Set([
@@ -2581,7 +2523,7 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
       ]);
       if (!value || value.startsWith('REDACTED_') || GENERIC_KEYWORD_ENUMS.has(value.toLowerCase())) return match;
       // Qualifiers of "pre-shared-key": the rule above already handled the line.
-      if (/^(?:key|hex|local|remote|address|hostname|ENC|[05679])$/i.test(value) && /^pre-shared-key/i.test(keywordPart)) return match;
+      if (/^(?:key|hex|local|remote|address|hostname|ENC|[04-9])$/i.test(value) && /^pre-shared-key/i.test(keywordPart)) return match;
       const placeholder = `REDACTED_KEY_${counter.key++}`;
       addReplacement('key', placeholder, value);
       return `${lead}${keywordPart}${quoted ? `"${placeholder}"` : placeholder}`;
