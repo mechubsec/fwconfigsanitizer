@@ -55,8 +55,12 @@ async function runStandardCase(engine, testCase) {
   // doesn't count as passing (see case 18: the `syslog host` keyword must
   // survive even after the hostname argument is redacted).
   const missingSurvivors = (testCase.mustSurvive || []).filter((tok) => !result.sanitizedText.includes(tok));
-  const actualStatus = leaked.length > 0 || missingSurvivors.length > 0 ? 'FAIL' : 'PASS';
+  // roundTrip (optional): Restore must give back the input exactly.
+  const badRoundTrip = testCase.roundTrip === true
+    && engine.restoreConfig(result.sanitizedText, result.replacements) !== testCase.input;
+  const actualStatus = leaked.length > 0 || missingSurvivors.length > 0 || badRoundTrip ? 'FAIL' : 'PASS';
   const detailParts = [];
+  if (badRoundTrip) detailParts.push('Restore did not reproduce the input');
   if (leaked.length > 0) detailParts.push(`leaked: ${leaked.map((t) => JSON.stringify(t)).join(', ')}`);
   if (missingSurvivors.length > 0) detailParts.push(`missing required text: ${missingSurvivors.map((t) => JSON.stringify(t)).join(', ')}`);
   return {
