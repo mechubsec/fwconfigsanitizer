@@ -1135,8 +1135,13 @@ const cases = [
       'snmp-server host inside 192.0.2.1 poll\n' +
       'snmp-server host 192.0.2.1 newoption community FAKE143K9X\n' +
       'snmp-server host 192.0.2.1 version 2c user-FAKE143KAX\n' +
-      'snmp-server host 192.0.2.1 traps version 2c encrypted FAKE143KBX\n'),
-    leakTokens: ['FAKE143K0X', 'FAKE143K1X', 'FAKE143K2X', 'FAKE143K3X', 'FAKE143K4X', 'FAKE143K5X', 'FAKE143K6X', 'FAKE143K7X', 'FAKE143K8X', 'FAKE143K9X', 'FAKE143KAX', 'FAKE143KBX', 'FAKE143U0X'],
+      'snmp-server host 192.0.2.1 traps version 2c encrypted FAKE143KBX\n' +
+      'snmp-server host 192.0.2.1 FAKE143:KCX\n' +
+      'snmp-server host 2001:db8::1 FAKE143:KDX\n' +
+      'snmp-server host nms1 FAKE143:KEX\n' +
+      'snmp-server host 192.0.2.1 ab:cd:ef\n' +
+      'snmp-server host inside 2001:db8::2 FAKE143KFX\n'),
+    leakTokens: ['FAKE143K0X', 'FAKE143K1X', 'FAKE143K2X', 'FAKE143K3X', 'FAKE143K4X', 'FAKE143K5X', 'FAKE143K6X', 'FAKE143K7X', 'FAKE143K8X', 'FAKE143K9X', 'FAKE143KAX', 'FAKE143KBX', 'FAKE143:KCX', 'FAKE143:KDX', 'FAKE143:KEX', 'ab:cd:ef', 'FAKE143KFX', 'FAKE143U0X'],
     mustSurvive: ['trap REDACTED_COMMUNITY_', 'version 2c REDACTED_COMMUNITY_', 'udp-port 162', 'community 8 REDACTED_COMMUNITY_', 'version 3 priv user-', 'community 0 REDACTED_COMMUNITY_', ' RO', ' poll'],
   },
   {

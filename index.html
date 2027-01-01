@@ -17,7 +17,7 @@
   script block's contents change, recompute the hashes with:
     node -e "const h=require('fs').readFileSync('index.html','utf8');for(const m of h.matchAll(/^<script>([^]*?)^<\/script>/gm))console.log('sha256-'+require('crypto').createHash('sha256').update(m[1]).digest('base64'))"
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-QDj6Rk9j5U+U9Nl5NE8JonMAkhoSnZ2I1iRZrShKoPc=' 'sha256-TECra1LpmZy8d6T4TFC3NM0ecP4TjuYDDuYw08THqh4='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-QDj6Rk9j5U+U9Nl5NE8JonMAkhoSnZ2I1iRZrShKoPc=' 'sha256-hSuHOxjizm7xff0BTLqFzvvzoy7l/9fQ5nPDn/2NMnk='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'">
 <title>Firewall Config Sanitizer</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='82' fill='%23111110'/><path  fill='%23ff6429' d='M0 0H90L180 102 270 0H360L180 205Z M0 26L80 117V276H0Z M360 26L280 117V276H360Z' transform='translate(58 104) scale(1.1)'/></svg>">
 <script>
@@ -2634,9 +2634,12 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
       const parts = rest.split(/([ \t]+)/);
       const words = parts.filter((_, index) => index % 2 === 0).map((word) => word.toLowerCase());
       const mode = /^(?:traps?|poll|informs?|version|community)$/;
-      const isAddress = (word) => /^\d+\.\d+\.\d+\.\d+$|:/.test(word || '');
-      // ASA puts an interface name before the address.
-      let index = words[1] && !mode.test(words[1]) && (isAddress(words[1]) || mode.test(words[2] || '')) ? 2 : 1;
+      // A community may contain ":", so require the shape of a real address.
+      const isAddress = (word = '') => /^\d+\.\d+\.\d+\.\d+$|^[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}(?:%\S+)?$/.test(word);
+      // ASA puts an interface name before the address; after an address, the
+      // next word is never a second one.
+      let index = words[1] && !isAddress(words[0]) && !mode.test(words[1])
+        && (isAddress(words[1]) || mode.test(words[2] || '')) ? 2 : 1;
       let isUser = false;
       while (index < words.length) {
         const word = words[index];
