@@ -42,7 +42,7 @@ If you've found a security vulnerability, see [Reporting a vulnerability](#repor
 
 1. Fork the repo and create a feature branch from `main`.
 2. Make your changes in `index.html` (the entire app lives in this single file).
-3. Test manually — see [Testing](#testing) below.
+3. Run `npm test` and test in a browser — see [Testing](#testing) below.
 4. Fill out the PR template, including what you changed and exactly how you tested it.
 5. Open a PR against `main`. All contributions land as a pull request for human review; there is no direct-push path to `main`.
 
@@ -68,7 +68,9 @@ Every pull request goes through a security review and a code review, then an ind
 
 ## Testing
 
-There is no automated test suite; testing is manual:
+Run `npm test` (Node 20 or later, nothing to install). It runs the sanitizer engine from `index.html` against the synthetic fixtures in `test/`, and CI runs the same suite on every pull request.
+
+The suite does not replace checking the UI in a browser:
 
 1. Open `index.html` in a browser.
 2. Paste or upload a sample config for the vendor you're targeting.
