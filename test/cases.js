@@ -84,12 +84,14 @@ const cases = [
     description: 'pre-shared-key ascii-text "$9$FAKEPSK"',
     input: junos('set security ike policy FAKEIKEPOL5 pre-shared-key ascii-text "$9$FAKEPSK5abcDE"\n'),
     leakTokens: ['$9$FAKEPSK5abcDE'],
+    mustSurvive: ['pre-shared-key ascii-text "REDACTED_KEY_0"'],
   },
   {
     id: 6, group: 'junos-set', expected: 'PASS',
     description: 'hexadecimal "$9$FAKEHEX"',
     input: junos('set security ike policy FAKEIKEPOL6 pre-shared-key hexadecimal "$9$FAKEHEXfeed6"\n'),
     leakTokens: ['$9$FAKEHEXfeed6'],
+    mustSurvive: ['pre-shared-key hexadecimal "REDACTED_KEY_0"'],
   },
   {
     id: 7, group: 'junos-set', expected: 'PASS',
@@ -223,6 +225,7 @@ const cases = [
     description: 'plain-text-password-value FAKEPLAIN',
     input: junos('set security ike policy FAKEIKEPOL27 pre-shared-key plain-text-password-value FAKEPLAIN27;\n'),
     leakTokens: ['FAKEPLAIN27'],
+    mustSurvive: ['pre-shared-key plain-text-password-value REDACTED_KEY_0'],
   },
   {
     id: 28, group: 'junos-set', expected: 'PASS', // fixed: IPv4 "_" boundary (M21)
@@ -403,6 +406,7 @@ const cases = [
       'set deviceconfig system snmp-setting snmp-community-string FAKESETCOMM51\n' +
       'set deviceconfig system hostname FAKEHOST-fw01-51\n',
     leakTokens: ['-AQ==FAKESETPSK51==', 'FAKESETCOMM51', 'FAKEHOST-fw01-51'],
+    mustSurvive: ['pre-shared-key key REDACTED_KEY_0'],
   },
 
   // ---------------------------------------------------------------------
@@ -896,6 +900,19 @@ const cases = [
       '-----BEGIN EC PRIVATE KEY----- \nFAKE119TRAILSPACEBODY\n' +
       'x -----BEGIN OPENSSH PRIVATE KEY-----FAKE119ONELINEBODY\n',
     leakTokens: ['FAKE119CRLFBODYONE', 'FAKE119CRLFBODYTWO', 'FAKE119TRAILSPACEBODY', 'FAKE119ONELINEBODY'],
+  },
+  {
+    id: 120, group: 'regression-h3b-review', expected: 'PASS',
+    description: 'Issue #17: ASA IKEv2 "pre-shared-key hex X" -- redact X, not the "hex" type word',
+    input: asa(' ikev2 remote-authentication pre-shared-key hex 0a1b2c3d4e5f\n'),
+    leakTokens: ['0a1b2c3d4e5f'],
+    mustSurvive: ['pre-shared-key hex REDACTED_KEY_0'],
+  },
+  {
+    id: 121, group: 'regression-h3b-review', expected: 'PASS',
+    description: 'Issue #17: a type word standing alone is the key itself and is still redacted',
+    input: asa(' ikev1 pre-shared-key hexadecimal\n'),
+    leakTokens: ['pre-shared-key hexadecimal'],
   },
 ];
 

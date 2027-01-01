@@ -17,7 +17,7 @@
   script block's contents change, recompute the hashes with:
     node -e "const h=require('fs').readFileSync('index.html','utf8');for(const m of h.matchAll(/^<script>([^]*?)^<\/script>/gm))console.log('sha256-'+require('crypto').createHash('sha256').update(m[1]).digest('base64'))"
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-QDj6Rk9j5U+U9Nl5NE8JonMAkhoSnZ2I1iRZrShKoPc=' 'sha256-TvOs2Js5QoYv3AegTJDr5QVq/FGqiQxefHGsPjQP3oo='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-QDj6Rk9j5U+U9Nl5NE8JonMAkhoSnZ2I1iRZrShKoPc=' 'sha256-ZMZcc83G8zC4+7qH+jU3vE0NujpWD06mAPjdWND2IFY='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'">
 <title>Firewall Config Sanitizer</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='82' fill='%23111110'/><path  fill='%23ff6429' d='M0 0H90L180 102 270 0H360L180 205Z M0 26L80 117V276H0Z M360 26L280 117V276H360Z' transform='translate(58 104) scale(1.1)'/></svg>">
 <script>
@@ -2516,10 +2516,12 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
   );
 
   // ASA: (ikev1|ikev2) pre-shared-key <value>
+  // A type word with a value after it is syntax, not the secret; alone on
+  // the line it is the secret and is redacted.
   sanitized = sanitized.replace(
-    /((?:ikev[12]\s+)?pre-shared-key\s+)(\S+)/gi,
+    /((?:ikev[12]\s+)?pre-shared-key\s+(?:hex\s+(?=\S))?)(?!(?:key|ascii-text|hexadecimal|plain-text-password-value)[ \t]+\S)(\S+)/gi,
     (match, prefix, value) => {
-      if (value.startsWith('REDACTED_') || value === '<' || value === '{' || value === 'key') return match;
+      if (value.startsWith('REDACTED_') || value === '<' || value === '{') return match;
       const placeholder = `REDACTED_KEY_${counter.key++}`;
       addReplacement('key', placeholder, value);
       return `${prefix}${placeholder}`;
@@ -2576,6 +2578,8 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
         'chain', 'generate', 'config-key', 'encryption', 'zeroize', 'import', 'export',
       ]);
       if (!value || value.startsWith('REDACTED_') || GENERIC_KEYWORD_ENUMS.has(value.toLowerCase())) return match;
+      // "pre-shared-key key|hex <value>": type words after this keyword only.
+      if (/^(?:key|hex)$/i.test(value) && /^pre-shared-key/i.test(keywordPart)) return match;
       const placeholder = `REDACTED_KEY_${counter.key++}`;
       addReplacement('key', placeholder, value);
       return `${lead}${keywordPart}${quoted ? `"${placeholder}"` : placeholder}`;
