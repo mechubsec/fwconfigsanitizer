@@ -1176,6 +1176,88 @@ const cases = [
     leakTokens: ['community 7 99', 'community 7 REDACTED', 'community 7 MY_ACL', 'community 8 ipv6', 'FAKE146K0X', 'FAKE146K1X', 'FAKE146K2X', 'community 7 use-acl', 'community 7 ipv4'],
     mustSurvive: ['community REDACTED_COMMUNITY_', 'ipv6 ACL6', 'use-acl TEST_ACL', 'ipv4 ACL4', 'use-ipv4acl ACL4'],
   },
+  {
+    id: 147, group: 'regression-older-leaks', expected: 'PASS', roundTrip: true,
+    description: 'SNMPv3 user auth and priv keys of every algorithm',
+    input: asa('snmp-server user u6 g v3 auth sha-2 256 FAKE147KAX priv des56 FAKE147KBX\n' +
+      'snmp-server user u7 g v3 auth md5 encrypted FAKE147KCX priv aes 128 clear FAKE147KDX\n' +
+      'snmp-server user u1 g v3 auth md5 FAKE147K0X priv des FAKE147K1X\n' +
+      'snmp-server user u2 g v3 encrypted auth sha-256 FAKE147K2X priv 3des FAKE147K3X access 10\n' +
+      'snmp-server user u3 g v3 auth sha 0xFAKE147K4X priv 0xFAKE147K5X localizedkey\n' +
+      'snmp-server user u4 g v3 auth sha-512 FAKE147K6X priv aes-128 FAKE147K7X\n' +
+      'snmp-server user u5 g v3 auth md5 8 FAKE147K8X priv aes 256 8 FAKE147K9X\n'),
+    leakTokens: ['FAKE147KAX', 'FAKE147KBX', 'FAKE147KCX', 'FAKE147KDX', 'FAKE147K0X', 'FAKE147K1X', 'FAKE147K2X', 'FAKE147K3X', 'FAKE147K4X', 'FAKE147K5X', 'FAKE147K6X', 'FAKE147K7X', 'FAKE147K8X', 'FAKE147K9X'],
+    mustSurvive: ['auth md5 REDACTED_SNMP_', 'priv des REDACTED_SNMP_', 'access 10', 'localizedkey', 'priv aes-128 REDACTED_SNMP_', 'priv aes 256 8 REDACTED_SNMP_', 'auth sha-2 256 REDACTED_SNMP_', 'priv des56 REDACTED_SNMP_', 'priv aes 128 clear REDACTED_SNMP_'],
+  },
+  {
+    id: 148, group: 'regression-older-leaks', expected: 'PASS', roundTrip: true,
+    description: 'snmp-server community with an encrypted or clear marker',
+    input: asa('snmp-server community encrypted FAKE148K0X\n' +
+      'snmp-server community clear FAKE148K1X RO\n' +
+      'snmp-server community clear encrypted FAKE148K2X\n' +
+      'snmp-server community encrypted 7 FAKE148K3X\n'),
+    leakTokens: ['FAKE148K0X', 'FAKE148K1X', 'FAKE148K2X', 'FAKE148K3X'],
+    mustSurvive: ['community encrypted REDACTED_COMMUNITY_', 'community clear REDACTED_COMMUNITY_', ' RO', 'clear encrypted REDACTED_COMMUNITY_', 'encrypted 7 REDACTED_COMMUNITY_'],
+  },
+  {
+    id: 149, group: 'regression-older-leaks', expected: 'PASS', roundTrip: true,
+    description: 'OSPFv3 IPsec SPI authentication and encryption keys',
+    input: asa(' ospfv3 authentication ipsec spi 256 md5 FAKE149K0X\n' +
+      ' ospfv3 encryption ipsec spi 500 esp aes-cbc 128 FAKE149K1X sha1 FAKE149K2X\n' +
+      ' ipv6 ospf authentication ipsec spi 257 sha1 7 FAKE149K3X\n' +
+      ' ipv6 ospf encryption ipsec spi 258 esp 3des FAKE149K4X md5 FAKE149K5X\n' +
+      ' area 0 authentication ipsec spi 300 md5 0 FAKE149K6X\n' +
+      ' ipv6 ospf encryption ipsec spi 259 esp null sha1 FAKE149K7X\n' +
+      ' ospfv3 authentication ipsec spi 0x1F4 md5 3 FAKE149K8X\n'),
+    leakTokens: ['FAKE149K0X', 'FAKE149K1X', 'FAKE149K2X', 'FAKE149K3X', 'FAKE149K4X', 'FAKE149K5X', 'FAKE149K6X', 'FAKE149K7X', 'FAKE149K8X'],
+    mustSurvive: ['spi 256 md5 REDACTED_KEY_', 'esp aes-cbc 128 REDACTED_KEY_', 'sha1 7 REDACTED_KEY_', 'esp 3des REDACTED_KEY_', 'md5 0 REDACTED_KEY_', 'esp null sha1 REDACTED_KEY_', 'spi 0x1F4 md5 3 REDACTED_KEY_'],
+  },
+  {
+    id: 150, group: 'regression-older-leaks', expected: 'PASS', roundTrip: true,
+    description: 'Bare NX-OS authentication string; mode words stay',
+    input: asa(' authentication FAKE150K0X\n' +
+      ' authentication md5 FAKE150K1X\n' +
+      '    authentication md5 3 FAKE150K2X\n' +
+      ' authentication ms-chap-v2\n' +
+      ' authentication md5 key-chain CH150\n' +
+      ' authentication mode md5\n' +
+      ' authentication message-digest\n' +
+      ' authentication pre-share\n' +
+      ' authentication key-chain CH150\n'),
+    leakTokens: ['FAKE150K0X', 'FAKE150K1X', 'FAKE150K2X'],
+    mustSurvive: [' authentication REDACTED_KEY_', 'authentication md5 REDACTED_KEY_', 'md5 3 REDACTED_KEY_', 'authentication ms-chap-v2', 'md5 key-chain CH150', 'authentication mode md5', 'authentication message-digest', 'authentication pre-share', 'authentication key-chain CH150'],
+  },
+  {
+    id: 151, group: 'regression-older-leaks', expected: 'PASS', roundTrip: true,
+    description: 'OSPF SHA message-digest keys and IS-IS domain/area passwords',
+    input: asa(' ip ospf message-digest-key 1 sha256 FAKE151K0X\n' +
+      ' ip ospf message-digest-key 2 sha-512 7 FAKE151K1X\n' +
+      ' domain-password FAKE151K2X\n' +
+      ' area-password FAKE151K3X authenticate snp validate\n' +
+      ' domain-password hmac-md5 7 FAKE151K4X\n' +
+      ' area-password clear FAKE151K5X\n'),
+    leakTokens: ['FAKE151K0X', 'FAKE151K1X', 'FAKE151K2X', 'FAKE151K3X', 'FAKE151K4X', 'FAKE151K5X'],
+    mustSurvive: ['digest-key 1 sha256 REDACTED_KEY_', 'sha-512 7 REDACTED_KEY_', 'domain-password REDACTED_KEY_', 'authenticate snp validate', 'hmac-md5 7 REDACTED_KEY_', 'area-password clear REDACTED_KEY_'],
+  },
+  {
+    id: 152, group: 'regression-older-leaks', expected: 'PASS', roundTrip: true,
+    description: 'Hex keys and NTP SHA-256 keys',
+    input: asa(' key hex FAKE152K0X\n' +
+      'radius-server key hex 7 FAKE152K1X\n' +
+      'ntp authentication-key 5 sha256 FAKE152K2X\n' +
+      'ntp authentication-key 6 sha256 7 FAKE152K3X\n' +
+      'ntp authentication-key 7 sha512 FAKE152K4X\n' +
+      'ntp authentication-key 8 sha2-256 FAKE152K5X\n'),
+    leakTokens: ['FAKE152K0X', 'FAKE152K1X', 'FAKE152K2X', 'FAKE152K3X', 'FAKE152K4X', 'FAKE152K5X'],
+    mustSurvive: [' key hex REDACTED_KEY_', 'radius-server key hex 7 REDACTED_KEY_', 'key 5 sha256 REDACTED_KEY_', 'key 6 sha256 7 REDACTED_KEY_', 'key 7 sha512 REDACTED_KEY_', 'key 8 sha2-256 REDACTED_KEY_'],
+  },
+  {
+    id: 153, group: 'regression-older-leaks', expected: 'PASS', roundTrip: true,
+    description: 'MKA key-chain names are references, not keys',
+    input: asa(' mka pre-shared-key key-chain MKA153 fallback-key-chain FB153\n'),
+    leakTokens: [],
+    mustSurvive: ['mka pre-shared-key key-chain MKA153 fallback-key-chain FB153'],
+  },
 ];
 
 module.exports = { cases };
