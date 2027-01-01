@@ -914,6 +914,71 @@ const cases = [
     input: asa(' ikev1 pre-shared-key hexadecimal\n'),
     leakTokens: ['pre-shared-key hexadecimal'],
   },
+  {
+    id: 122, group: 'regression-h3b-review', expected: 'PASS',
+    description: 'IOS pre-shared-key local/remote: redact the key, keep the qualifier',
+    input: asa(' pre-shared-key local FAKE122LOCAL\n' +
+      ' pre-shared-key remote FAKE122REMOTE\n'),
+    leakTokens: ['FAKE122LOCAL', 'FAKE122REMOTE'],
+    mustSurvive: ['pre-shared-key local REDACTED_KEY_', 'pre-shared-key remote REDACTED_KEY_'],
+  },
+  {
+    id: 123, group: 'regression-h3b-review', expected: 'PASS',
+    description: 'IOS pre-shared-key type digit / hex, with or without local/remote',
+    input: asa(' pre-shared-key 6 FAKE123KEY0X\n' +
+      ' pre-shared-key 0 FAKE123KEY1X\n' +
+      ' pre-shared-key 7 FAKE123KEY2X\n' +
+      ' pre-shared-key local 6 FAKE123KEY3X\n' +
+      ' pre-shared-key remote 0 FAKE123KEY4X\n' +
+      ' pre-shared-key local hex FAKE123KEY5X\n' +
+      ' pre-shared-key remote hex FAKE123KEY6X\n'),
+    leakTokens: ['FAKE123KEY0X', 'FAKE123KEY1X', 'FAKE123KEY2X', 'FAKE123KEY3X', 'FAKE123KEY4X', 'FAKE123KEY5X', 'FAKE123KEY6X'],
+    mustSurvive: ['pre-shared-key 6 REDACTED_KEY_', 'pre-shared-key 0 REDACTED_KEY_', 'pre-shared-key 7 REDACTED_KEY_', 'pre-shared-key local 6 REDACTED_KEY_', 'pre-shared-key remote 0 REDACTED_KEY_', 'pre-shared-key local hex REDACTED_KEY_', 'pre-shared-key remote hex REDACTED_KEY_'],
+  },
+  {
+    id: 124, group: 'regression-h3b-review', expected: 'PASS',
+    description: 'IOS keyring pre-shared-key address/hostname ... key [6] X',
+    input: asa(' pre-shared-key address 192.0.2.9 key 6 FAKE124ADDR\n' +
+      ' pre-shared-key address 192.0.2.9 255.255.255.255 key FAKE124MASK\n' +
+      ' pre-shared-key hostname peer124 key 0 FAKE124HOST\n'),
+    leakTokens: ['FAKE124ADDR', 'FAKE124MASK', 'FAKE124HOST'],
+    mustSurvive: ['key 6 REDACTED_KEY_', 'key REDACTED_KEY_', 'key 0 REDACTED_KEY_'],
+  },
+  {
+    id: 125, group: 'regression-h3b-review', expected: 'PASS',
+    description: 'A quoted key with spaces after a qualifier is redacted whole',
+    input: asa(' pre-shared-key local "FAKE125A FAKE125B"\n'),
+    leakTokens: ['FAKE125A', 'FAKE125B'],
+    mustSurvive: ['pre-shared-key local "REDACTED_KEY_0"'],
+  },
+  {
+    id: 126, group: 'regression-h3b-review', expected: 'PASS',
+    description: 'A qualifier standing alone (local) is the key itself',
+    input: asa(' pre-shared-key local\n'),
+    leakTokens: ['pre-shared-key local'],
+    mustSurvive: ['pre-shared-key REDACTED_KEY_0'],
+  },
+  {
+    id: 127, group: 'regression-h3b-review', expected: 'PASS',
+    description: 'A qualifier standing alone (remote) is the key itself',
+    input: asa(' pre-shared-key remote\n'),
+    leakTokens: ['pre-shared-key remote'],
+    mustSurvive: ['pre-shared-key REDACTED_KEY_0'],
+  },
+  {
+    id: 128, group: 'regression-h3b-review', expected: 'PASS',
+    description: 'A qualifier standing alone (6) is the key itself',
+    input: asa(' pre-shared-key 6\n'),
+    leakTokens: ['pre-shared-key 6'],
+    mustSurvive: ['pre-shared-key REDACTED_KEY_0'],
+  },
+  {
+    id: 129, group: 'regression-h3b-review', expected: 'PASS',
+    description: 'A qualifier standing alone (0) is the key itself',
+    input: asa(' pre-shared-key 0\n'),
+    leakTokens: ['pre-shared-key 0'],
+    mustSurvive: ['pre-shared-key REDACTED_KEY_0'],
+  },
 ];
 
 module.exports = { cases };
