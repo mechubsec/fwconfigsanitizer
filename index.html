@@ -17,7 +17,7 @@
   script block's contents change, recompute the hashes with:
     node -e "const h=require('fs').readFileSync('index.html','utf8');for(const m of h.matchAll(/^<script>([^]*?)^<\/script>/gm))console.log('sha256-'+require('crypto').createHash('sha256').update(m[1]).digest('base64'))"
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-QDj6Rk9j5U+U9Nl5NE8JonMAkhoSnZ2I1iRZrShKoPc=' 'sha256-qnaC2D6TDYf/quTQWiKElizx/IkYciThFimL6l/aLKk='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-QDj6Rk9j5U+U9Nl5NE8JonMAkhoSnZ2I1iRZrShKoPc=' 'sha256-CtyZnbPqMQ/Md/Vl3v7F/GeyWjBEFbl1oBmmrgvTsmw='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'">
 <title>Firewall Config Sanitizer</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='82' fill='%23111110'/><path  fill='%23ff6429' d='M0 0H90L180 102 270 0H360L180 205Z M0 26L80 117V276H0Z M360 26L280 117V276H360Z' transform='translate(58 104) scale(1.1)'/></svg>">
 <script>
@@ -2142,14 +2142,18 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
   // an IOS "password 7" marker) -- gating them by detected vendor added
   // nothing but false negatives when detection guessed wrong or the config
   // was a mixed/unusual export.
-  if (opts.credentials) {
-
   // Inside of a quoted secret. \" is part of the value when a real closing
   // quote follows; otherwise (IOS takes a backslash literally) stop at the
   // first quote.
   const quotedBody = (count = '+', stop = '') =>
     String.raw`(?:(?:\\[^${stop}]|[^"\\${stop}])${count}(?="(?![^\s;,<)\]}]))|[^"${stop}]${count})`;
   const QUOTED_LINE = `"${quotedBody('*', String.raw`\r\n`)}"`;
+
+  // One secret value: a quoted string (spaces and \" included) with anything
+  // glued to its closing quote, else one word.
+  const VALUE = String.raw`(?:${QUOTED_LINE}(?:(?=[;{]?(?!\S))|\S+)|\S+)`;
+
+  if (opts.credentials) {
 
   // XML tag hashes: <phash>, <password-hash>, <encrypted-secret>,
   // <encrypted-password> (Junos display-xml)
@@ -2191,11 +2195,12 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
     }
   );
 
-  // Junos set: pre-shared-key ascii-text|hexadecimal|plain-text-password-value
+  // Junos: ascii-text|hexadecimal|plain-text-password-value <value>, whatever
+  // comes before (pre-shared-key, manual authentication/encryption key, ...).
   sanitized = sanitized.replace(
-    new RegExp(String.raw`(pre-shared-key\s+(?:ascii-text|hexadecimal|plain-text-password-value)\s+)("${quotedBody()}"|\S+)`, 'gi'),
+    new RegExp(String.raw`((?:pre-shared-key\s+(?=\S)|(?<![\w-])(?=(?:ascii-text|hexadecimal|plain-text-password-value)[ \t]))(?:ascii-text|hexadecimal|plain-text-password-value)\s+)("${quotedBody()}"|\S+)`, 'gi'),
     (match, prefix, value) => {
-      const quoted = value.startsWith('"');
+      const quoted = value.length >= 2 && value.startsWith('"') && value.endsWith('"');
       const inner = quoted ? value.slice(1, -1) : value;
       if (inner.startsWith('REDACTED_')) return match;
       const placeholder = `REDACTED_KEY_${counter.key++}`;
@@ -2241,7 +2246,7 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
   // were the value, leaving the real value X to leak in the clear.
   redactTypedValue(/\benable\s+password\s+(?:level[ \t]+\d+[ \t]+)?/, 'hash');
   sanitized = sanitized.replace(
-    /(\benable\s+secret\s+(?:level[ \t]+\d+[ \t]+)?)(?:(\d+)[ \t]+)?(\S+)/gi,
+    new RegExp(String.raw`(\benable\s+secret\s+(?:level[ \t]+\d+[ \t]+)?)(?:(\d+)[ \t]+)?(${VALUE})`, 'gi'),
     (match, prefix, algo, value) => {
       if (value.startsWith('REDACTED_')) return match;
       const placeholder = `REDACTED_HASH_${counter.hash++}`;
@@ -2254,7 +2259,7 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
   // gap below tolerates that instead of requiring "secret" immediately
   // after the username.
   sanitized = sanitized.replace(
-    /(\busername\s+\S+(?:[ \t]+\S+)*?[ \t]+secret\s+)(?:(\d+)\s+)?(\S+)/gi,
+    new RegExp(String.raw`(\busername\s+\S+(?:[ \t]+\S+)*?[ \t]+secret\s+)(?:(\d+)\s+)?(${VALUE})`, 'gi'),
     (match, prefix, algo, value) => {
       if (value.startsWith('REDACTED_')) return match;
       const placeholder = `REDACTED_HASH_${counter.hash++}`;
@@ -2263,7 +2268,7 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
     }
   );
   sanitized = sanitized.replace(
-    /(\bpassword\s+)(7)[ \t]+(\S+)/gi,
+    new RegExp(String.raw`(\bpassword\s+)(7)[ \t]+(${VALUE})`, 'gi'),
     (match, prefix, marker, value) => {
       if (value.startsWith('REDACTED_')) return match;
       const placeholder = `REDACTED_KEY_${counter.key++}`;
@@ -2314,7 +2319,7 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
   // Manual-keyed crypto map: "set session-key <dir> esp <spi> cipher K
   // authenticator K" or "... ah <spi> K". The SPI is not secret.
   sanitized = sanitized.replace(/\bset[ \t]+session-key[ \t][^\r\n]*/gi, (line) => line.replace(
-    /\b((?:cipher|authenticator|ah[ \t]+\d+)[ \t]+)(\S+)/gi,
+    new RegExp(String.raw`\b((?:cipher|authenticator|ah[ \t]+\d+)[ \t]+)(${VALUE})`, 'gi'),
     (match, prefix, value) => {
       if (value.startsWith('REDACTED_')) return match;
       const placeholder = `REDACTED_KEY_${counter.key++}`;
@@ -2327,7 +2332,7 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
   redactTypedValue(/\bmessage-digest-key\s+\d+\s+(?:md5|(?:hmac-)?sha-?\d*)\s+(?:(?:3|encrypted|clear)[ \t]+(?=\S))?/);
   redactTypedValue(/\bip\s+ospf\s+authentication-key\s+/);
   sanitized = sanitized.replace(
-    /(\bneighbor\s+\S+\s+password\s+0\s+)(\S+)/gi,
+    new RegExp(String.raw`(\bneighbor\s+\S+\s+password\s+0\s+)(${VALUE})`, 'gi'),
     (match, prefix, value) => {
       if (value.startsWith('REDACTED_')) return match;
       const placeholder = `REDACTED_KEY_${counter.key++}`;
@@ -2362,7 +2367,7 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
 
   // ASA encrypted passwords: password <hash> encrypted
   sanitized = sanitized.replace(
-    /(password\s+)(\S+)([ \t]+encrypted(?![\w-]))/gi,
+    new RegExp(String.raw`(password\s+)(${VALUE})([ \t]+encrypted(?![\w-]))`, 'gi'),
     (match, prefix, value, suffix) => {
       if (value.startsWith('REDACTED_')) return match;
       const placeholder = `REDACTED_HASH_${counter.hash++}`;
@@ -2374,7 +2379,7 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
   // FortiGate ENC hashes: set password|passwd|private-key|secret|psksecret
   // ENC <base64>
   sanitized = sanitized.replace(
-    /(set\s+(?:password|passwd|private-key|secret|psksecret|psksecret-remote|ppk-secret|auth-pwd|priv-pwd|api-key)\s+)(ENC\s+\S+)/gi,
+    new RegExp(String.raw`(set\s+(?:password|passwd|private-key|secret|psksecret|psksecret-remote|ppk-secret|auth-pwd|priv-pwd|api-key)\s+)(ENC\s+${VALUE})`, 'gi'),
     (match, prefix, value) => {
       if (value.startsWith('REDACTED_')) return match;
       const placeholder = `REDACTED_HASH_${counter.hash++}`;
@@ -2384,7 +2389,7 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
   );
   // FortiGate: set key ENC <base64> (NTP key), set md5-keys N ENC <base64>
   sanitized = sanitized.replace(
-    /(set\s+(?:key|md5-keys)\s+(?:\d+\s+)?)(ENC\s+\S+)/gi,
+    new RegExp(String.raw`(set\s+(?:key|md5-keys)\s+(?:\d+\s+)?)(ENC\s+${VALUE})`, 'gi'),
     (match, prefix, value) => {
       if (value.startsWith('REDACTED_')) return match;
       const placeholder = `REDACTED_HASH_${counter.hash++}`;
@@ -2407,7 +2412,7 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
   // Check Point Gaia: set user <name> password-hash <hash> /
   // set expert-password-hash <hash>
   sanitized = sanitized.replace(
-    /(set\s+user\s+\S+\s+password-hash\s+)(\S+)/gi,
+    new RegExp(String.raw`(set\s+user\s+\S+\s+password-hash\s+)(${VALUE})`, 'gi'),
     (match, prefix, value) => {
       if (value.startsWith('REDACTED_')) return match;
       const placeholder = `REDACTED_HASH_${counter.hash++}`;
@@ -2416,7 +2421,7 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
     }
   );
   sanitized = sanitized.replace(
-    /(set\s+expert-password-hash\s+)(\S+)/gi,
+    new RegExp(String.raw`(set\s+expert-password-hash\s+)(${VALUE})`, 'gi'),
     (match, prefix, value) => {
       if (value.startsWith('REDACTED_')) return match;
       const placeholder = `REDACTED_HASH_${counter.hash++}`;
@@ -2426,7 +2431,7 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
   );
   // Check Point: auth-pass-phrase / privacy-pass-phrase
   sanitized = sanitized.replace(
-    /(set\s+snmp\s+usm\s+(?:auth-pass-phrase|privacy-pass-phrase)\s+)(\S+)/gi,
+    new RegExp(String.raw`(set\s+snmp\s+usm\s+(?:auth-pass-phrase|privacy-pass-phrase)\s+)(${VALUE})`, 'gi'),
     (match, prefix, value) => {
       if (value.startsWith('REDACTED_')) return match;
       const placeholder = `REDACTED_KEY_${counter.key++}`;
@@ -2499,7 +2504,7 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
   // below, which would otherwise treat the literal word "key" as if it
   // were the secret value and leave the real value untouched.
   sanitized = sanitized.replace(
-    /(pre-shared-key\s+key\s+)(\S+)/gi,
+    new RegExp(String.raw`(pre-shared-key\s+key\s+)(${VALUE})`, 'gi'),
     (match, prefix, value) => {
       if (value.startsWith('REDACTED_')) return match;
       const placeholder = `REDACTED_KEY_${counter.key++}`;
@@ -2635,7 +2640,7 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
 
   // PAN-OS set-CLI: set deviceconfig ... snmp-community-string <name>
   sanitized = sanitized.replace(
-    /(snmp-community-string\s+)(\S+)/gi,
+    new RegExp(String.raw`(snmp-community-string\s+)(${VALUE})`, 'gi'),
     (match, prefix, value) => {
       if (value.startsWith('REDACTED_')) return match;
       const placeholder = `REDACTED_COMMUNITY_${counter.community++}`;
@@ -2648,7 +2653,7 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
   // community 7 with ACL X, or type 7 with community X. Nothing tells them
   // apart, so redact both.
   sanitized = sanitized.replace(
-    /(snmp-server[ \t]+community[ \t]+)([078])([ \t]+)(?!(?:ro|rw|view|group|ipv4|ipv6|use-\S+|sdrowner|systemowner|REDACTED_\S*)(?!\S))(\S+)(?=[ \t\r]*$|[ \t]+(?:ipv4|ipv6|use-\S+|sdrowner|systemowner)(?!\S))/gim,
+    new RegExp(String.raw`(snmp-server[ \t]+community[ \t]+)([078])([ \t]+)(?!(?:ro|rw|view|group|ipv4|ipv6|use-\S+|sdrowner|systemowner|REDACTED_\S*)(?!\S))(${VALUE})(?=[ \t\r]*$|[ \t]+(?:ipv4|ipv6|use-\S+|sdrowner|systemowner)(?!\S))`, 'gim'),
     (match, prefix, first, gap, second) => {
       const [firstPlaceholder, secondPlaceholder] = [first, second].map((value) => {
         const placeholder = `REDACTED_COMMUNITY_${counter.community++}`;
@@ -2660,7 +2665,7 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
   );
   // ASA/FortiGate/SRX: snmp-server community <name>
   sanitized = sanitized.replace(
-    /(snmp-server\s+community\s+(?:(?:clear|encrypted|[078])[ \t]+(?=(?!(?:ro|rw|view|group|ipv4|ipv6|use-\S+|sdrowner|systemowner)(?!\S))\S))*)(\S+)/gi,
+    new RegExp(String.raw`(snmp-server\s+community\s+(?:(?:clear|encrypted|[078])[ \t]+(?=(?!(?:ro|rw|view|group|ipv4|ipv6|use-\S+|sdrowner|systemowner)(?!\S))\S))*)(${VALUE})`, 'gi'),
     (match, prefix, value) => {
       if (value.startsWith('REDACTED_')) return match;
       const placeholder = `REDACTED_COMMUNITY_${counter.community++}`;
@@ -2674,7 +2679,8 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
   sanitized = sanitized.replace(
     /(snmp-server[ \t]+host[ \t]+)([^\r\n]+)/gi,
     (match, prefix, rest) => {
-      const parts = rest.split(/([ \t]+)/);
+      // Words and the gaps between them; a quoted community is one word.
+      const parts = rest.match(new RegExp(String.raw`${VALUE}|\s+`, 'g'));
       const words = parts.filter((_, index) => index % 2 === 0).map((word) => word.toLowerCase());
       const mode = /^(?:traps?|poll|informs?|version|community)$/;
       // A community may contain ":", so require the shape of a real address.
@@ -2718,7 +2724,7 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
   const snmpUserKeys = [
     String.raw`\bauth[ \t]+(?:md5|sha(?:-2[ \t]+(?:256|384|512)|-?\d+)?)[ \t]+`,
     String.raw`\bpriv[ \t]+(?:(?:des(?:56)?|3des|aes(?:[- ]?(?:128|192|256))?)[ \t]+)?`,
-  ].map((lead) => new RegExp(`(${lead}${SNMP_KEY_TYPE})(\\S+)`, 'gi'));
+  ].map((lead) => new RegExp(`(${lead}${SNMP_KEY_TYPE})(${VALUE})`, 'gi'));
   sanitized = sanitized.replace(/\bsnmp-server[ \t]+user[ \t][^\r\n]*/gi, (line) => snmpUserKeys.reduce(
     (redacted, rule) => redacted.replace(rule, (match, prefix, value) => {
       if (value.startsWith('REDACTED_')) return match;
@@ -2728,7 +2734,7 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
     }), line));
   // "auth sha" / "priv aes N" outside an "snmp-server user" line.
   sanitized = sanitized.replace(
-    /(\bauth\s+sha\s+)(?!(?:[078]|clear|encrypted)[ \t]+REDACTED_)(\S+)/gi,
+    new RegExp(String.raw`(\bauth\s+sha\s+)(?!(?:[078]|clear|encrypted)[ \t]+REDACTED_)(${VALUE})`, 'gi'),
     (match, prefix, value) => {
       if (value.startsWith('REDACTED_')) return match;
       const placeholder = `REDACTED_SNMP_${counter.community++}`;
@@ -2737,7 +2743,7 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
     }
   );
   sanitized = sanitized.replace(
-    /(\bpriv\s+aes\s+\d+\s+)(?!(?:[078]|clear|encrypted)[ \t]+REDACTED_)(\S+)/gi,
+    new RegExp(String.raw`(\bpriv\s+aes\s+\d+\s+)(?!(?:[078]|clear|encrypted)[ \t]+REDACTED_)(${VALUE})`, 'gi'),
     (match, prefix, value) => {
       if (value.startsWith('REDACTED_')) return match;
       const placeholder = `REDACTED_SNMP_${counter.community++}`;
@@ -2756,7 +2762,7 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
 
   // SRX/Junos/Check Point Gaia: set snmp community <name>
   sanitized = sanitized.replace(
-    /(set\s+snmp\s+community\s+)(\S+)/gi,
+    new RegExp(String.raw`(set\s+snmp\s+community\s+)(${VALUE})`, 'gi'),
     (match, prefix, value) => {
       if (value.startsWith('REDACTED_')) return match;
       const placeholder = `REDACTED_COMMUNITY_${counter.community++}`;
@@ -2789,7 +2795,7 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
 
   // FortiOS SNMP community/user table row name: set name "..."
   sanitized = sanitized.replace(
-    /(set\s+name\s+)"([^"]+)"/gi,
+    new RegExp(String.raw`(set\s+name\s+)"(${quotedBody()})"`, 'gi'),
     (match, prefix, value) => {
       if (value.startsWith('REDACTED_')) return match;
       const placeholder = `REDACTED_COMMUNITY_${counter.community++}`;
@@ -2811,7 +2817,7 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
 
   // Junos curly: snmp { community FAKECOMM { ... } }
   sanitized = sanitized.replace(
-    /(\bcommunity\s+)(\S+)(\s*\{)/g,
+    new RegExp(String.raw`(\bcommunity\s+)(${VALUE})(\s*\{)`, 'g'),
     (match, prefix, value, suffix) => {
       if (value.startsWith('REDACTED_')) return match;
       const placeholder = `REDACTED_COMMUNITY_${counter.community++}`;
