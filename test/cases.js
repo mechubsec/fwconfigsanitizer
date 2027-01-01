@@ -979,6 +979,84 @@ const cases = [
     leakTokens: ['pre-shared-key 0'],
     mustSurvive: ['pre-shared-key REDACTED_KEY_0'],
   },
+  {
+    id: 130, group: 'regression-typed-key', expected: 'PASS',
+    description: 'IOS crypto isakmp key 0/6: redact the key, keep the type digit',
+    input: asa(' crypto isakmp key 6 FAKE130K0X address 192.0.2.9\n' +
+      ' crypto isakmp key 0 FAKE130K1X hostname peer.example.com\n'),
+    leakTokens: ['FAKE130K0X', 'FAKE130K1X'],
+    mustSurvive: ['crypto isakmp key 6 REDACTED_KEY_', 'crypto isakmp key 0 REDACTED_KEY_'],
+  },
+  {
+    id: 131, group: 'regression-typed-key', expected: 'PASS',
+    description: 'TACACS/RADIUS server keys with a type digit',
+    input: asa(' tacacs-server host 192.0.2.9 key 6 FAKE131K0X\n' +
+      ' tacacs-server host 192.0.2.9 key 7 FAKE131K1X\n' +
+      ' radius-server key 6 FAKE131K2X\n' +
+      ' server-key FAKE131K3X\n' +
+      ' server-key 7 FAKE131K4X\n' +
+      ' client 192.0.2.9 server-key 6 FAKE131K5X\n'),
+    leakTokens: ['FAKE131K0X', 'FAKE131K1X', 'FAKE131K2X', 'FAKE131K3X', 'FAKE131K4X', 'FAKE131K5X'],
+    mustSurvive: ['key 6 REDACTED_KEY_', 'key 7 REDACTED_KEY_', 'server-key REDACTED_KEY_', 'server-key 7 REDACTED_KEY_', 'server-key 6 REDACTED_KEY_'],
+  },
+  {
+    id: 132, group: 'regression-typed-key', expected: 'PASS',
+    description: 'key-string, OSPF and NTP keys with a type digit',
+    input: asa(' key-string 6 FAKE132K0X\n' +
+      ' key-string 0 FAKE132K1X\n' +
+      ' ip ospf authentication-key 7 FAKE132K2X\n' +
+      ' ip ospf message-digest-key 1 md5 6 FAKE132K3X\n' +
+      ' ntp authentication-key 1 md5 7 FAKE132K4X\n' +
+      ' ntp authentication-key 2 hmac-sha2-256 7 FAKE132K5X\n'),
+    leakTokens: ['FAKE132K0X', 'FAKE132K1X', 'FAKE132K2X', 'FAKE132K3X', 'FAKE132K4X', 'FAKE132K5X'],
+    mustSurvive: ['key-string 6 REDACTED_KEY_', 'key-string 0 REDACTED_KEY_', 'ip ospf authentication-key 7 REDACTED_KEY_', 'md5 6 REDACTED_KEY_', 'md5 7 REDACTED_KEY_', 'hmac-sha2-256 7 REDACTED_KEY_'],
+  },
+  {
+    id: 133, group: 'regression-typed-key', expected: 'PASS',
+    description: 'Other typed secrets: enable/password 8, ASA aaa-server and failover key, LDAP, master key',
+    input: asa(' enable password 8 FAKE133K0X\n' +
+      ' password 8 FAKE133K1X\n' +
+      ' failover key 8 FAKE133K2X\n' +
+      ' ldap-login-password 6 FAKE133K3X\n' +
+      ' key config-key password-encrypt 6 FAKE133K4X\n' +
+      ' ikev1 pre-shared-key 8 FAKE133K5X\n' +
+      ' aaa-server a (inside) host 192.0.2.9\n key 6 FAKE133K6X\n'),
+    leakTokens: ['FAKE133K0X', 'FAKE133K1X', 'FAKE133K2X', 'FAKE133K3X', 'FAKE133K4X', 'FAKE133K5X', 'FAKE133K6X'],
+    mustSurvive: ['enable password 8 REDACTED_HASH_', ' password 8 REDACTED_KEY_', 'failover key 8 REDACTED_KEY_', 'ldap-login-password 6 REDACTED_KEY_', 'password-encrypt 6 REDACTED_KEY_', 'pre-shared-key 8 REDACTED_KEY_', '\n key 6 REDACTED_KEY_'],
+  },
+  {
+    id: 134, group: 'regression-typed-key', expected: 'PASS',
+    description: 'A digit standing alone, or before address, is the key itself',
+    input: asa(' crypto isakmp key 6 address 192.0.2.9\n' +
+      ' radius-server key 7\n' +
+      ' key-string 0\n'),
+    leakTokens: ['isakmp key 6 address', 'radius-server key 7', 'key-string 0'],
+    mustSurvive: ['isakmp key REDACTED_KEY_', 'address ', 'radius-server key REDACTED_KEY_', 'key-string REDACTED_KEY_'],
+  },
+  {
+    id: 135, group: 'regression-typed-key', expected: 'PASS',
+    description: 'A typed key that starts with a syntax word is still the key',
+    input: asa(' radius-server key 6 addressFAKE135K0X\n' +
+      ' radius-server key 7 hostname-FAKE135K1X\n' +
+      ' password 8 encryptedFAKE135K2X\n'),
+    leakTokens: ['FAKE135K0X', 'FAKE135K1X', 'FAKE135K2X'],
+    mustSurvive: ['key 6 REDACTED_KEY_', 'key 7 REDACTED_KEY_', 'password 8 REDACTED_KEY_'],
+  },
+  {
+    id: 136, group: 'regression-typed-key', expected: 'PASS',
+    description: 'A quoted typed key with spaces is redacted whole',
+    input: asa(' radius-server key 7 "FAKE136K0X FAKE136K0X"\n'),
+    leakTokens: ['FAKE136K0X'],
+    mustSurvive: ['radius-server key 7 "REDACTED_KEY_0"'],
+  },
+  {
+    id: 137, group: 'regression-typed-key', expected: 'PASS',
+    description: 'Junos key-chain "key N secret X": N is a key ID, X must not be skipped',
+    input: 'set security authentication-key-chains key-chain c key 4 secret FAKE137A\n' +
+      'set security authentication-key-chains key-chain c key 8 secret FAKE137B\n',
+    leakTokens: ['FAKE137A', 'FAKE137B'],
+    mustSurvive: ['secret REDACTED_KEY_'],
+  },
 ];
 
 module.exports = { cases };
