@@ -17,7 +17,7 @@
   script block's contents change, recompute the hashes with:
     node -e "const h=require('fs').readFileSync('index.html','utf8');for(const m of h.matchAll(/^<script>([^]*?)^<\/script>/gm))console.log('sha256-'+require('crypto').createHash('sha256').update(m[1]).digest('base64'))"
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-QDj6Rk9j5U+U9Nl5NE8JonMAkhoSnZ2I1iRZrShKoPc=' 'sha256-rI04J2BNJ6bwOKmP+L87e/uErtY5gwZw4SQsdrzea+E='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-QDj6Rk9j5U+U9Nl5NE8JonMAkhoSnZ2I1iRZrShKoPc=' 'sha256-tKwbOoRaqI6UADwc8Gbk3y8e27MMMR9MVJ59L0pVafc='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'">
 <title>Firewall Config Sanitizer</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='82' fill='%23111110'/><path  fill='%23ff6429' d='M0 0H90L180 102 270 0H360L180 205Z M0 26L80 117V276H0Z M360 26L280 117V276H360Z' transform='translate(58 104) scale(1.1)'/></svg>">
 <script>
@@ -2212,10 +2212,11 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
   // It is syntax only when a value follows on the same line: alone, or before
   // a trailing argument ("address X", Junos "secret X", "{"), the digit is
   // the key (or key ID) itself.
-  const TYPE_MARKER = String.raw`(?:(?:ENC|[04-9])[ \t]+(?=(?!(?:address|hostname|secret|start-time|key-name|algorithm)[ \t]+(?!(?:address|hostname)[ \t])\S|encrypted(?!\S)|\{)\S))?`;
+  // Before these words 3 is a key ID ("authentication-key 3 type md5 ...").
+  const TYPE_MARKER = String.raw`(?:(?:ENC|[04-9]|3(?![ \t]+(?:type|md5|sha[\w-]*|hmac-[\w-]+|cmac-[\w-]+|options|ao-attribute|privilege)[ \t]))[ \t]+(?=(?!(?:address|hostname|secret|start-time|key-name|algorithm)[ \t]+(?!(?:address|hostname)[ \t])\S|encrypted(?!\S)|\{)\S))?`;
   const redactTypedValue = (lead, kind = 'key') => {
     sanitized = sanitized.replace(
-      new RegExp(`(${lead.source}${TYPE_MARKER})(?!hex[ \\t]+(?:[04-9][ \\t]+)?REDACTED_)("[^"\\r\\n]*"|\\S+)`, 'gim'),
+      new RegExp(`(${lead.source}${TYPE_MARKER})(?!hex[ \\t]+(?:[03-9][ \\t]+)?REDACTED_)("[^"\\r\\n]*"|\\S+)`, 'gim'),
       (match, prefix, rawValue) => {
         const quoted = rawValue.length >= 2 && rawValue.startsWith('"') && rawValue.endsWith('"');
         const value = quoted ? rawValue.slice(1, -1) : rawValue;
@@ -2316,7 +2317,7 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
   ));
   // ASA: aaa-server FOO (interface) host <ip>\n key <value>
   redactTypedValue(/aaa-server\s+\S+\s+\([^)]+\)\s+host\s+\S+\n\s*key\s+/);
-  redactTypedValue(/\bip\s+ospf\s+message-digest-key\s+\d+\s+(?:md5|(?:hmac-)?sha-?\d*)\s+(?:(?:3|encrypted|clear)[ \t]+(?=\S))?/);
+  redactTypedValue(/\bmessage-digest-key\s+\d+\s+(?:md5|(?:hmac-)?sha-?\d*)\s+(?:(?:3|encrypted|clear)[ \t]+(?=\S))?/);
   redactTypedValue(/\bip\s+ospf\s+authentication-key\s+/);
   sanitized = sanitized.replace(
     /(\bneighbor\s+\S+\s+password\s+0\s+)(\S+)/gi,
@@ -2501,7 +2502,7 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
   // Qualifier words (type, local/remote, IOS keyring "address X key") are
   // syntax only when a value follows; alone, a word is the secret.
   sanitized = sanitized.replace(
-    /((?:ikev[12]\s+)?pre-shared-key\s+(?:(?:local|remote|hex|key|ascii-text|hexadecimal|plain-text-password-value|ENC|[04-9]|(?:address|hostname)[ \t]+\S+(?:[ \t]+\S+)?[ \t]+key)[ \t]+(?=\S))*)(?!(?<=\bmka[ \t]+pre-shared-key[ \t]+)key-chain[ \t]+\S)("[^"\r\n]*"|\S+)/gi,
+    /((?:ikev[12]\s+)?pre-shared-key\s+(?:(?:local|remote|hex|key|ascii-text|hexadecimal|plain-text-password-value|ENC|[03-9]|(?:address|hostname)[ \t]+\S+(?:[ \t]+\S+)?[ \t]+key)[ \t]+(?=\S))*)(?!(?<=\bmka[ \t]+pre-shared-key[ \t]+)key-chain[ \t]+\S)("[^"\r\n]*"|\S+)/gi,
     (match, prefix, rawValue) => {
       const quoted = rawValue.length >= 2 && rawValue.startsWith('"') && rawValue.endsWith('"');
       const value = quoted ? rawValue.slice(1, -1) : rawValue;
@@ -2570,11 +2571,13 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
       // "mka pre-shared-key key-chain NAME" refers to a chain, and in "key hex X"
       // the rules above already redacted X.
       if (/^key-chain$/i.test(value) && /\bmka\s+pre-shared-key\s+key-chain\s+\S/i.test(line)) return match;
-      if (/^hex$/i.test(value) && /\bkey\s+hex\s+(?:[04-9]\s+)?"?REDACTED_/i.test(line)) return match;
+      if (/^hex$/i.test(value) && /\bkey\s+hex\s+(?:[03-9]\s+)?"?REDACTED_/i.test(line)) return match;
       // "enable secret level 5 X": the rules above already redacted X.
       if (value.toLowerCase() === 'level' && /\benable\s+(?:secret|password)\s+level[ \t]+\d+[ \t]+\S/i.test(line)) return match;
       // Qualifiers of "pre-shared-key": the rule above already handled the line.
-      if (/^(?:key|hex|local|remote|address|hostname|ENC|[04-9])$/i.test(value) && /^pre-shared-key/i.test(keywordPart)) return match;
+      if (/^(?:key|hex|local|remote|address|hostname|ENC|[03-9])$/i.test(value) && /^pre-shared-key/i.test(keywordPart)) return match;
+      // Junos "authentication-order [ radius password ];" lists methods.
+      if (/^(?:radius|tacplus|ldaps|\];?)$/.test(value) && /\bauthentication-order\s+\[[^\]]*\bpassword\s+(?:radius|tacplus|ldaps|\])/.test(line)) return match;
       const placeholder = `REDACTED_KEY_${counter.key++}`;
       addReplacement('key', placeholder, value);
       return `${lead}${keywordPart}${quoted ? `"${placeholder}"` : placeholder}`;
