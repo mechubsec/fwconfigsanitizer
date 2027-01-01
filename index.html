@@ -17,7 +17,7 @@
   script block's contents change, recompute the hashes with:
     node -e "const h=require('fs').readFileSync('index.html','utf8');for(const m of h.matchAll(/^<script>([^]*?)^<\/script>/gm))console.log('sha256-'+require('crypto').createHash('sha256').update(m[1]).digest('base64'))"
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-QDj6Rk9j5U+U9Nl5NE8JonMAkhoSnZ2I1iRZrShKoPc=' 'sha256-2QIRc/Ln2nI1bSbGYO4I7+5V3ZqIqv8sDyCxLLP8Vgc='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-QDj6Rk9j5U+U9Nl5NE8JonMAkhoSnZ2I1iRZrShKoPc=' 'sha256-TECra1LpmZy8d6T4TFC3NM0ecP4TjuYDDuYw08THqh4='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'">
 <title>Firewall Config Sanitizer</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='82' fill='%23111110'/><path  fill='%23ff6429' d='M0 0H90L180 102 270 0H360L180 205Z M0 26L80 117V276H0Z M360 26L280 117V276H360Z' transform='translate(58 104) scale(1.1)'/></svg>">
 <script>
@@ -2231,9 +2231,9 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
   // "enable password 7 X" carries a type-7 marker before the value -- without
   // the optional-prefix group, "7" itself gets captured and redacted as if it
   // were the value, leaving the real value X to leak in the clear.
-  redactTypedValue(/\benable\s+password\s+/, 'hash');
+  redactTypedValue(/\benable\s+password\s+(?:level[ \t]+\d+[ \t]+)?/, 'hash');
   sanitized = sanitized.replace(
-    /(\benable\s+secret\s+)(?:(\d+)\s+)?(\S+)/gi,
+    /(\benable\s+secret\s+(?:level[ \t]+\d+[ \t]+)?)(?:(\d+)[ \t]+)?(\S+)/gi,
     (match, prefix, algo, value) => {
       if (value.startsWith('REDACTED_')) return match;
       const placeholder = `REDACTED_HASH_${counter.hash++}`;
@@ -2269,6 +2269,25 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
   redactTypedValue(/\bcrypto\s+isakmp\s+key\s+/);
   // ASA: ldap attribute-map ... ldap-login-password <value>
   redactTypedValue(/\bldap-login-password\s+/);
+  // IOS WPA keys, autonomous AP and 9800 WLC forms.
+  redactTypedValue(/\b(?:wpa-psk|wpa[ \t]+psk[ \t]+set-key)[ \t]+(?:(?:ascii|hex)[ \t]+)?/);
+  // HSRP/VRRP/GLBP authentication string. "md5 key-chain X" names a chain, and
+  // "md5 key-string X" is left to the key-string rule above.
+  redactTypedValue(/\b(?:standby|vrrp|glbp)[ \t]+(?:\d+[ \t]+)?(?:peer[ \t]+)?authentication[ \t]+(?:text[ \t]+)?(?!(?:ietf-)?md5[ \t]+key-(?:string|chain)[ \t])/);
+  // NX-OS writes the same inside the hsrp/vrrp block.
+  redactTypedValue(/^[ \t]*authentication[ \t]+text[ \t]+/);
+  redactTypedValue(/\bip(?:v6)?[ \t]+nhrp[ \t]+authentication[ \t]+/);
+  // Manual-keyed crypto map: "set session-key <dir> esp <spi> cipher K
+  // authenticator K" or "... ah <spi> K". The SPI is not secret.
+  sanitized = sanitized.replace(/\bset[ \t]+session-key[ \t][^\r\n]*/gi, (line) => line.replace(
+    /\b((?:cipher|authenticator|ah[ \t]+\d+)[ \t]+)(\S+)/gi,
+    (match, prefix, value) => {
+      if (value.startsWith('REDACTED_')) return match;
+      const placeholder = `REDACTED_KEY_${counter.key++}`;
+      addReplacement('key', placeholder, value);
+      return `${prefix}${placeholder}`;
+    }
+  ));
   // ASA: aaa-server FOO (interface) host <ip>\n key <value>
   redactTypedValue(/aaa-server\s+\S+\s+\([^)]+\)\s+host\s+\S+\n\s*key\s+/);
   redactTypedValue(/\bip\s+ospf\s+message-digest-key\s+\d+\s+md5\s+/);
@@ -2382,7 +2401,7 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
   // Set-format secrets (quoted): password, passwd, secret,
   // secondary-secret, auth-password, privacy-password, psksecret
   sanitized = sanitized.replace(
-    /(set\s+(?:password|passwd|secret|secondary-secret|auth-password|privacy-password|psksecret|psksecret-remote|ppk-secret|auth-pwd|priv-pwd|api-key)\s+)"([^"]+)"/gi,
+    /(set\s+(?:password|passwd|secret|secondary-secret|auth-password|privacy-password|psksecret|psksecret-remote|ppk-secret|auth-pwd|priv-pwd|api-key)\s+)"((?:\\[\s\S]|[^"\\])+)"/gi,
     (match, prefix, value) => {
       if (value.startsWith('REDACTED_')) return match;
       const placeholder = `REDACTED_KEY_${counter.key++}`;
@@ -2395,7 +2414,7 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
   sanitized = sanitized.replace(
     /(set\s+(?:password|passwd|secret|secondary-secret|auth-password|privacy-password|psksecret|psksecret-remote|ppk-secret|auth-pwd|priv-pwd|api-key)\s+)(\S+)/gi,
     (match, prefix, value) => {
-      if (value.startsWith('REDACTED_') || value === '"' || value.startsWith('ENC')) return match;
+      if (/^"?REDACTED_[A-Z]+_\d+"?;?$/.test(value) || value === '"' || value.startsWith('ENC')) return match;
       const placeholder = `REDACTED_KEY_${counter.key++}`;
       addReplacement('key', placeholder, value);
       return `${prefix}${placeholder}`;
@@ -2522,6 +2541,8 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
         'chain', 'generate', 'config-key', 'encryption', 'zeroize', 'import', 'export',
       ]);
       if (!value || value.startsWith('REDACTED_') || GENERIC_KEYWORD_ENUMS.has(value.toLowerCase())) return match;
+      // "enable secret level 5 X": the rules above already redacted X.
+      if (value.toLowerCase() === 'level' && /\benable\s+(?:secret|password)\s+level[ \t]+\d+[ \t]+\S/i.test(line)) return match;
       // Qualifiers of "pre-shared-key": the rule above already handled the line.
       if (/^(?:key|hex|local|remote|address|hostname|ENC|[04-9])$/i.test(value) && /^pre-shared-key/i.test(keywordPart)) return match;
       const placeholder = `REDACTED_KEY_${counter.key++}`;
@@ -2580,9 +2601,23 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
     }
   );
 
+  // "snmp-server community 7 X" with nothing else (or only a trailing qualifier) is
+  // community 7 with ACL X, or type 7 with community X. Nothing tells them
+  // apart, so redact both.
+  sanitized = sanitized.replace(
+    /(snmp-server[ \t]+community[ \t]+)([078])([ \t]+)(?!(?:ro|rw|view|group|ipv4|ipv6|use-\S+|sdrowner|systemowner|REDACTED_\S*)(?!\S))(\S+)(?=[ \t\r]*$|[ \t]+(?:ipv4|ipv6|use-\S+|sdrowner|systemowner)(?!\S))/gim,
+    (match, prefix, first, gap, second) => {
+      const [firstPlaceholder, secondPlaceholder] = [first, second].map((value) => {
+        const placeholder = `REDACTED_COMMUNITY_${counter.community++}`;
+        addReplacement('community', placeholder, value);
+        return placeholder;
+      });
+      return `${prefix}${firstPlaceholder}${gap}${secondPlaceholder}`;
+    }
+  );
   // ASA/FortiGate/SRX: snmp-server community <name>
   sanitized = sanitized.replace(
-    /(snmp-server\s+community\s+)(\S+)/gi,
+    /(snmp-server\s+community\s+(?:[078][ \t]+(?=(?!(?:ro|rw|view|group|ipv4|ipv6|use-\S+|sdrowner|systemowner)(?!\S))\S))?)(\S+)/gi,
     (match, prefix, value) => {
       if (value.startsWith('REDACTED_')) return match;
       const placeholder = `REDACTED_COMMUNITY_${counter.community++}`;
@@ -2590,17 +2625,45 @@ async function sanitizeConfig(configText, options = {}, salt = '', customWords =
       return `${prefix}${placeholder}`;
     }
   );
-  // ASA/IOS: snmp-server host <ip> community <name> [version ...]. The ASA
-  // form inserts 1-3 tokens between "host" and "community" (an interface
-  // name and/or a version keyword, e.g. "host inside 10.1.1.1 community
-  // X"), which the single-token gap below previously missed entirely.
+  // ASA/IOS/NX-OS: snmp-server host [interface] <addr> [options] [community]
+  // <string>. The keyword "community" is optional outside ASA, so walk past
+  // the known options and redact the first word that is left.
   sanitized = sanitized.replace(
-    /(snmp-server\s+host\s+(?:\S+\s+){1,3}?community\s+)(\S+)/gi,
-    (match, prefix, value) => {
-      if (value.startsWith('REDACTED_')) return match;
-      const placeholder = `REDACTED_COMMUNITY_${counter.community++}`;
-      addReplacement('community', placeholder, value);
-      return `${prefix}${placeholder}`;
+    /(snmp-server[ \t]+host[ \t]+)([^\r\n]+)/gi,
+    (match, prefix, rest) => {
+      const parts = rest.split(/([ \t]+)/);
+      const words = parts.filter((_, index) => index % 2 === 0).map((word) => word.toLowerCase());
+      const mode = /^(?:traps?|poll|informs?|version|community)$/;
+      const isAddress = (word) => /^\d+\.\d+\.\d+\.\d+$|:/.test(word || '');
+      // ASA puts an interface name before the address.
+      let index = words[1] && !mode.test(words[1]) && (isAddress(words[1]) || mode.test(words[2] || '')) ? 2 : 1;
+      let isUser = false;
+      while (index < words.length) {
+        const word = words[index];
+        if (/^(?:traps?|poll|informs?)$/.test(word)) index += 1;
+        else if (/^(?:vrf|use-vrf|filter-vrf|source-interface|udp-port)$/.test(word)) index += 2;
+        else if (word === 'version') {
+          isUser = words[index + 1] === '3';
+          index += isUser && /^(?:auth|noauth|priv)$/.test(words[index + 2] || '') ? 3 : 2;
+        } else if (/^(?:clear|encrypted)$/.test(word) && words[index + 1]) index += 1; // IOS-XR
+        else break;
+      }
+      // An explicit "community" wins over any option the walk did not know.
+      const keyword = words.indexOf('community', index);
+      if (keyword !== -1) {
+        index = keyword + (/^[078]$/.test(words[keyword + 1] || '') && words[keyword + 2] && !/^(?:version|udp-port)$/.test(words[keyword + 2]) ? 2 : 1);
+      }
+      const value = parts[index * 2];
+      if (!value || value.startsWith('REDACTED_') || (isUser && /^user-\d+$/.test(value))) return match;
+      let placeholder;
+      if (isUser) {
+        placeholder = resolveUsernamePlaceholder(value);
+      } else {
+        placeholder = `REDACTED_COMMUNITY_${counter.community++}`;
+        addReplacement('community', placeholder, value);
+      }
+      parts[index * 2] = placeholder;
+      return prefix + parts.join('');
     }
   );
   // ASA/IOS: snmp-server user <name> <group> v3 auth sha <val> priv aes N <val>

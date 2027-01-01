@@ -1084,6 +1084,93 @@ const cases = [
     leakTokens: ['FAKE139A', 'FAKE139B', 'FAKE139C', 'FAKE139D', 'FAKE139E', 'FAKE139F', 'FAKE139G', 'FAKE139H'],
     mustSurvive: ['ntp authentication-key 4 md5 REDACTED_KEY_', 'ntp authentication-key 5 md5 7 REDACTED_KEY_'],
   },
+  {
+    id: 140, group: 'regression-leftover-leaks', expected: 'PASS', roundTrip: true,
+    description: 'IOS wpa-psk keys in every type form',
+    input: asa(' wpa-psk ascii FAKE140K0X\n' +
+      ' wpa-psk ascii 0 FAKE140K1X\n' +
+      ' wpa-psk ascii 7 FAKE140K2X\n' +
+      ' wpa-psk hex 0 FAKE140K3X\n' +
+      ' security wpa psk set-key ascii 8 FAKE140K4X\n'),
+    leakTokens: ['FAKE140K0X', 'FAKE140K1X', 'FAKE140K2X', 'FAKE140K3X', 'FAKE140K4X'],
+    mustSurvive: ['wpa-psk ascii REDACTED_KEY_', 'wpa-psk ascii 0 REDACTED_KEY_', 'wpa-psk ascii 7 REDACTED_KEY_', 'wpa-psk hex 0 REDACTED_KEY_', 'set-key ascii 8 REDACTED_KEY_'],
+  },
+  {
+    id: 141, group: 'regression-leftover-leaks', expected: 'PASS', roundTrip: true,
+    description: 'HSRP, VRRP, GLBP and NHRP authentication strings',
+    input: asa(' standby authentication FAKE141K0X\n' +
+      ' standby 1 authentication text FAKE141K1X\n' +
+      ' standby 2 authentication md5 key-string 7 FAKE141K2X timeout 30\n' +
+      ' standby 3 authentication md5 key-chain HSRPCHAIN\n' +
+      ' vrrp 1 authentication FAKE141K3X\n' +
+      ' vrrp 1 peer authentication ietf-md5 key-string 7 FAKE141K4X\n' +
+      ' glbp 1 authentication text FAKE141K5X\n' +
+      '  authentication text FAKE141K6X\n' +
+      ' ip nhrp authentication FAKE141K7X\n' +
+      ' ipv6 nhrp authentication FAKE141K8X\n'),
+    leakTokens: ['FAKE141K0X', 'FAKE141K1X', 'FAKE141K2X', 'FAKE141K3X', 'FAKE141K4X', 'FAKE141K5X', 'FAKE141K6X', 'FAKE141K7X', 'FAKE141K8X'],
+    mustSurvive: ['standby authentication REDACTED_KEY_', 'authentication text REDACTED_KEY_', 'md5 key-string 7 REDACTED_KEY_', 'timeout 30', 'md5 key-chain HSRPCHAIN', 'vrrp 1 authentication REDACTED_KEY_', 'ietf-md5 key-string 7 REDACTED_KEY_', 'nhrp authentication REDACTED_KEY_'],
+  },
+  {
+    id: 142, group: 'regression-leftover-leaks', expected: 'PASS', roundTrip: true,
+    description: 'Crypto map set session-key cipher, authenticator and AH keys',
+    input: asa(' set session-key inbound esp 300 cipher FAKE142K0X authenticator FAKE142K1X\n' +
+      ' set session-key outbound ah 301 FAKE142K2X\n'),
+    leakTokens: ['FAKE142K0X', 'FAKE142K1X', 'FAKE142K2X'],
+    mustSurvive: ['inbound esp 300 cipher REDACTED_KEY_', 'authenticator REDACTED_KEY_', 'outbound ah 301 REDACTED_KEY_'],
+  },
+  {
+    id: 143, group: 'regression-leftover-leaks', expected: 'PASS', roundTrip: true,
+    description: 'snmp-server host community with and without the community keyword',
+    input: asa('snmp-server host 192.0.2.1 trap FAKE143K0X\n' +
+      'snmp-server host inside 192.0.2.1 trap FAKE143K1X\n' +
+      'snmp-server host 192.0.2.1 traps version 2c FAKE143K2X\n' +
+      'snmp-server host 192.0.2.1 FAKE143K3X\n' +
+      'snmp-server host 192.0.2.1 informs vrf M version 2c FAKE143K4X udp-port 162\n' +
+      'snmp-server host inside nms1 trap community FAKE143K5X version 2c\n' +
+      'snmp-server host inside 192.0.2.1 community 8 FAKE143K6X\n' +
+      'snmp-server host nms1 FAKE143K7X udp-port 162\n' +
+      'snmp-server host 192.0.2.1 version 3 priv FAKE143U0X\n' +
+      'snmp-server community 0 FAKE143K8X RO\n' +
+      'snmp-server host inside 192.0.2.1 poll\n' +
+      'snmp-server host 192.0.2.1 newoption community FAKE143K9X\n' +
+      'snmp-server host 192.0.2.1 version 2c user-FAKE143KAX\n' +
+      'snmp-server host 192.0.2.1 traps version 2c encrypted FAKE143KBX\n'),
+    leakTokens: ['FAKE143K0X', 'FAKE143K1X', 'FAKE143K2X', 'FAKE143K3X', 'FAKE143K4X', 'FAKE143K5X', 'FAKE143K6X', 'FAKE143K7X', 'FAKE143K8X', 'FAKE143K9X', 'FAKE143KAX', 'FAKE143KBX', 'FAKE143U0X'],
+    mustSurvive: ['trap REDACTED_COMMUNITY_', 'version 2c REDACTED_COMMUNITY_', 'udp-port 162', 'community 8 REDACTED_COMMUNITY_', 'version 3 priv user-', 'community 0 REDACTED_COMMUNITY_', ' RO', ' poll'],
+  },
+  {
+    id: 144, group: 'regression-leftover-leaks', expected: 'PASS', roundTrip: true,
+    description: 'enable secret/password level N: the key is redacted, the level stays',
+    input: asa('enable secret level 5 5 FAKE144K0X\n' +
+      'enable password level 5 7 FAKE144K1X\n' +
+      'enable password level 15 FAKE144K2X\n' +
+      'enable secret level 15 FAKE144K3X\n' +
+      'enable secret 14400144\n'),
+    leakTokens: ['FAKE144K0X', 'FAKE144K1X', 'FAKE144K2X', 'FAKE144K3X', '14400144'],
+    mustSurvive: ['secret level 5 5 REDACTED_HASH_', 'password level 5 7 REDACTED_HASH_', 'password level 15 REDACTED_HASH_', 'secret level 15 REDACTED_HASH_'],
+  },
+  {
+    id: 145, group: 'regression-leftover-leaks', expected: 'PASS', roundTrip: true,
+    description: 'A quoted set password is redacted once and restores',
+    input: 'set password "FAKE145K0X"\n    set password "FAKE145 K1X"\nset password "a\\"FAKE145K2X"\nset password FAKE145K3X\n',
+    leakTokens: ['FAKE145K0X', 'FAKE145 K1X', 'FAKE145K2X', 'FAKE145K3X'],
+    mustSurvive: ['set password "REDACTED_KEY_0"', 'set password REDACTED_KEY_'],
+  },
+  {
+    id: 146, group: 'regression-leftover-leaks', expected: 'PASS', roundTrip: true,
+    description: 'A single-digit community before an ACL is not mistaken for a type digit',
+    input: asa('snmp-server community 7 99\n' +
+      'snmp-server community 8 ipv6 ACL6\n' +
+      'snmp-server community 7 MY_ACL\n' +
+      'snmp-server community 0 FAKE146K0X\n' +
+      'snmp-server community 8 FAKE146K1X ipv6 ACL6\n' +
+      'snmp-server community 7 use-acl TEST_ACL\n' +
+      'snmp-server community 7 ipv4 ACL4\n' +
+      'snmp-server community 0 FAKE146K2X use-ipv4acl ACL4\n'),
+    leakTokens: ['community 7 99', 'community 7 REDACTED', 'community 7 MY_ACL', 'community 8 ipv6', 'FAKE146K0X', 'FAKE146K1X', 'FAKE146K2X', 'community 7 use-acl', 'community 7 ipv4'],
+    mustSurvive: ['community REDACTED_COMMUNITY_', 'ipv6 ACL6', 'use-acl TEST_ACL', 'ipv4 ACL4', 'use-ipv4acl ACL4'],
+  },
 ];
 
 module.exports = { cases };
