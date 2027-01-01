@@ -1286,6 +1286,37 @@ const cases = [
     leakTokens: [],
     mustSurvive: ['[ radius password ];', '[ password radius ];', '[ password tacplus ];', '[ password ];'],
   },
+  {
+    id: 157, group: 'regression-older-leaks', expected: 'PASS', roundTrip: true,
+    description: 'Junos curly NTP authentication-key value (no "ntp" on the line), quoted and unquoted',
+    input: 'system {\n    ntp {\n        authentication-key 12 type md5 value "$9$FAKE157K0X"; ## SECRET-DATA\n        authentication-key 13 type sha256 value FAKE157K1X;\n        authentication-key 14 type md5 value "FAKE157\\"K2X TAIL157";\n    }\n}\n',
+    leakTokens: ['FAKE157K0X', 'FAKE157K1X', 'K2X', 'TAIL157'],
+    mustSurvive: ['type md5 value "REDACTED_KEY_', 'type sha256 value REDACTED_KEY_', '## SECRET-DATA'],
+  },
+  {
+    id: 158, group: 'regression-older-leaks', expected: 'PASS', roundTrip: true,
+    description: 'Quoted keys with an escaped quote are redacted whole',
+    input: asa(' key "ab\\"TAIL158A ef"\n' +
+      ' key-string "ab\\"TAIL158B ef";\n' +
+      ' pre-shared-key "ab\\"TAIL158C ef"\n' +
+      ' pre-shared-key ascii-text "ab\\"TAIL158D ef";\n' +
+      ' authentication-key "ab\\"TAIL158E ef";\n' +
+      ' authentication md5 1 key "ab\\"TAIL158F ef";\n' +
+      ' radius-server 192.0.2.1 secret "ab\\"TAIL158G ef";\n' +
+      ' secret "$9$ab\\"TAIL158H";\n' +
+      ' license keys key "ab\\"TAIL158I ef";\n'),
+    leakTokens: ['TAIL158'],
+    mustSurvive: [],
+  },
+  {
+    id: 159, group: 'regression-older-leaks', expected: 'PASS', roundTrip: true,
+    description: 'A literal trailing backslash does not hide the next quoted secret',
+    input: asa(' key "FAKE159K0X\\" secret "FAKE159K1X"\n' +
+      ' key "FAKE159K2X\\"\n' +
+      ' key "FAKE159 K3X\\"\n'),
+    leakTokens: ['FAKE159K0X', 'FAKE159K1X', 'FAKE159K2X', 'K3X'],
+    mustSurvive: [],
+  },
 ];
 
 module.exports = { cases };
