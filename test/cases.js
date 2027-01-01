@@ -1258,6 +1258,34 @@ const cases = [
     leakTokens: [],
     mustSurvive: ['mka pre-shared-key key-chain MKA153 fallback-key-chain FB153'],
   },
+  {
+    id: 154, group: 'regression-older-leaks', expected: 'PASS', roundTrip: true,
+    description: 'Type-3 keys: the digit is a marker, not the key',
+    input: asa(' key 3 FAKE154K0X\n' +
+      ' key-string 3 FAKE154K1X\n' +
+      'username u154 password 3 FAKE154K2X\n' +
+      ' ip ospf authentication-key 3 FAKE154K3X\n' +
+      ' pre-shared-key 3 FAKE154K4X\n' +
+      'radius-server key hex 3 FAKE154K5X\n'),
+    leakTokens: ['FAKE154K0X', 'FAKE154K1X', 'FAKE154K2X', 'FAKE154K3X', 'FAKE154K4X', 'FAKE154K5X'],
+    mustSurvive: [' key 3 REDACTED_KEY_', 'key-string 3 REDACTED_KEY_', 'password 3 REDACTED_KEY_', 'authentication-key 3 REDACTED_KEY_', 'pre-shared-key 3 REDACTED_KEY_', 'key hex 3 REDACTED_KEY_'],
+  },
+  {
+    id: 155, group: 'regression-older-leaks', expected: 'PASS', roundTrip: true,
+    description: 'message-digest-key without the "ip ospf" prefix',
+    input: asa(' message-digest-key 1 md5 FAKE155K0X\n' +
+      ' area 0 virtual-link 10.1.1.1 message-digest-key 2 md5 3 FAKE155K1X\n' +
+      ' message-digest-key 3 md5 7 FAKE155K2X\n'),
+    leakTokens: ['FAKE155K0X', 'FAKE155K1X', 'FAKE155K2X'],
+    mustSurvive: ['digest-key 1 md5 REDACTED_KEY_', 'digest-key 2 md5 3 REDACTED_KEY_', 'digest-key 3 md5 7 REDACTED_KEY_'],
+  },
+  {
+    id: 156, group: 'regression-older-leaks', expected: 'PASS', roundTrip: true,
+    description: 'Junos authentication-order lists are not secrets',
+    input: 'system {\n    authentication-order [ radius password ];\n    authentication-order [ password radius ];\n    authentication-order [ password tacplus ];\n    authentication-order [ radius password ];\n    authentication-order [ password ];\n}\n',
+    leakTokens: [],
+    mustSurvive: ['[ radius password ];', '[ password radius ];', '[ password tacplus ];', '[ password ];'],
+  },
 ];
 
 module.exports = { cases };
