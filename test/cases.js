@@ -1317,6 +1317,72 @@ const cases = [
     leakTokens: ['FAKE159K0X', 'FAKE159K1X', 'FAKE159K2X', 'K3X'],
     mustSurvive: [],
   },
+  {
+    id: 160, group: 'regression-older-leaks', expected: 'PASS', roundTrip: true,
+    description: 'Junos manual IPsec keys, set form',
+    input: junos('set security ipsec vpn V manual authentication key ascii-text "$9$FAKE160K0X"\n' +
+      'set security ipsec vpn V manual authentication key ascii-text FAKE160K1X\n' +
+      'set security ipsec vpn V manual encryption key hexadecimal FAKE160K2X\n'),
+    leakTokens: ['FAKE160K0X', 'FAKE160K1X', 'FAKE160K2X'],
+    mustSurvive: ['authentication key ascii-text "REDACTED_KEY_', 'authentication key ascii-text REDACTED_KEY_', 'encryption key hexadecimal REDACTED_KEY_'],
+  },
+  {
+    id: 161, group: 'regression-older-leaks', expected: 'PASS', roundTrip: true,
+    description: 'Junos manual IPsec keys, curly form',
+    input: junosCurly('manual {\n    authentication {\n        key ascii-text "FAKE161 K0X TAIL161"; ## SECRET-DATA\n    }\n    encryption {\n        key hexadecimal FAKE161K1X;\n    }\n}\n'),
+    leakTokens: ['FAKE161', 'K0X', 'TAIL161'],
+    mustSurvive: ['key ascii-text "REDACTED_KEY_', '## SECRET-DATA', 'key hexadecimal REDACTED_KEY_'],
+  },
+  {
+    id: 162, group: 'regression-older-leaks', expected: 'PASS', roundTrip: true,
+    description: 'Quoted pre-shared keys with spaces or an escaped quote: ASA, PAN-OS, Junos',
+    input: asa('ikev1 pre-shared-key "FAKE162A TAIL162A"\n' +
+      'set network ike gateway g authentication pre-shared-key key "FAKE162B TAIL162B"\n' +
+      'set security ike policy p pre-shared-key ascii-text "FAKE162C\\"TAIL162C"\n'),
+    leakTokens: ['FAKE162', 'TAIL162'],
+  },
+  {
+    id: 163, group: 'regression-older-leaks', expected: 'PASS', roundTrip: true,
+    description: 'Quoted secrets with spaces in rules that read one value',
+    input: asa([
+      'enable secret "FAKE163 TAIL163"',
+      'enable secret 5 "FAKE163 TAIL163"',
+      'username u163 secret "FAKE163 TAIL163"',
+      'password 7 "FAKE163 TAIL163"',
+      'neighbor 192.0.2.9 password 0 "FAKE163 TAIL163"',
+      'password "FAKE163 TAIL163" encrypted',
+      'set password ENC "FAKE163 TAIL163"',
+      'set key ENC "FAKE163 TAIL163"',
+      'set user u163 password-hash "FAKE163 TAIL163"',
+      'set expert-password-hash "FAKE163 TAIL163"',
+      'set snmp usm auth-pass-phrase "FAKE163 TAIL163"',
+      'set session-key inbound esp 256 cipher "FAKE163 TAIL163" authenticator "FAKE163 TAIL163"',
+    ].join('\n') + '\n'),
+    leakTokens: ['FAKE163', 'TAIL163'],
+  },
+  {
+    id: 164, group: 'regression-older-leaks', expected: 'PASS', roundTrip: true,
+    description: 'Quoted SNMP communities and keys with spaces or an escaped quote',
+    input: asa([
+      'snmp-server community "FAKE164 TAIL164" ro',
+      'snmp-server community 7 "FAKE164 TAIL164"',
+      'snmp-server host 192.0.2.7 version 2c "FAKE164 TAIL164"',
+      'snmp-server user u164 g v3 auth sha "FAKE164 TAIL164" priv aes 128 "FAKE164B TAIL164B"',
+      'auth sha "FAKE164 TAIL164" priv aes 128 "FAKE164B TAIL164B"',
+      'set snmp community "FAKE164 TAIL164"',
+      'snmp-community-string "FAKE164 TAIL164"',
+      'community "FAKE164 TAIL164" {',
+      'set name "FAKE164\\"TAIL164"',
+    ].join('\n') + '\n'),
+    leakTokens: ['FAKE164', 'TAIL164'],
+  },
+  {
+    id: 165, group: 'regression-older-leaks', expected: 'PASS', roundTrip: true,
+    description: 'Text glued to a closing quote is still part of the value',
+    input: asa('enable secret "FAKE165"TAIL165\n snmp-server community "FAKE165"TAIL165\n' +
+      ' key ascii-text "FAKE165 unterminated\n key hexadecimal "\n'),
+    leakTokens: ['FAKE165', 'TAIL165'],
+  },
 ];
 
 module.exports = { cases };
